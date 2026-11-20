@@ -304,17 +304,19 @@ check('Rules with a gateway: in force, and a table on the wrong side said beside
 check('Rules with a gateway: a state or a problem not known - as pf not read, and left out',
     gwf.gwState({}, { state: 'new', problems: ['new'] }), '<span class="text-muted">pf\'s rules could not be read</span>');
 check('Rules with a gateway: each state its words',
-    ['no_route', 'not_loaded', 'off', 'not_pass', 'both_families', 'family', 'table_off', 'older'].map((s) =>
+    ['no_route', 'not_loaded', 'off', 'not_pass', 'family', 'table_off', 'older'].map((s) =>
         gwf.gwState({}, { state: s, problems: [] }).replace(/<[^>]*>/g, '')),
     ['loaded without its gateway: its connections take the main route',
         'not in pf: not applied yet, or its gateway is down and Firewall: Settings: Advanced skips the rules of a gateway down',
         'switched off', 'a block or reject rule: OPNsense sends nothing by a gateway on it',
-        'IPv4 and IPv6 in one rule: a gateway is of one family, so OPNsense sends it by none',
         'a gateway of the other family: OPNsense loads the rule switched off', 'the table it names is switched off',
         'an older rule, not checked against pf: the migration page moves it to Firewall: Rules']);
 check('Rules with a gateway: a gateway switched off',
     gwf.gwState({}, { state: 'no_route', problems: ['gateway_off'] }).split('<br/>')[1],
     '<span class="text-warning">its gateway is switched off in System: Gateways</span>');
+check('Rules with a gateway: IPv4 and IPv6 in one rule, in force by the family of its gateway alone',
+    gwf.gwState({}, { state: 'in_force', problems: ['one_family'] }).split('<br/>'),
+    ['<span class="text-success">in force</span>', '<span class="text-warning">IPv4 and IPv6 in one rule: only the family of its gateway goes by the gateway; OPNsense loads the other half switched off, and that family goes on to the rules below</span>']);
 check('Rules with a gateway: the tables, inverted and switched off',
     gwf.gwTables({}, { tables: [{ name: 'uid_grp_A', inverted: true, enabled: true }, { name: 'uid_usr_b', enabled: false }] }),
     '<code>!uid_grp_A</code> <code>uid_usr_b</code> <span class="text-muted">switched off</span>');
@@ -331,12 +333,13 @@ check('no os-xgs-npu driver: no hardware line', run.found['#ui-gw-hw'].shown, fa
 run = page(status({ hardware: { driver: 'octep', follows: true, rt: 5, kept: 0 } }));
 check('a driver that keeps the gateway of a rule in hardware: said, with its counts',
     [run.found['#ui-gw-hw'].shown, run.found['#ui-gw-hw'].said, run.found['#ui-gw-hw'].classes.includes('text-warning')],
-    [true, 'In hardware a connection keeps the gateway of its rule: 5 made so since the driver was loaded · 0 left to the host',
+    [true, 'In hardware a connection keeps the gateway of its rule: 5 connections made with the next hop of a rule (route-to or reply-to, any rule) since the driver was loaded · 0 times one was left to the host',
         false]);
 check('the gateways asked', run.asked.includes('/api/useridentity/service/gateways'), true);
 run = page(status({ hardware: { driver: 'npuep', follows: false } }));
 check('a driver that does not: warned', [run.found['#ui-gw-hw'].shown, run.found['#ui-gw-hw'].classes.includes('text-warning'),
-    run.found['#ui-gw-hw'].said.startsWith('The driver loaded takes a connection in hardware by the main route')], [true, true, true]);
+    run.found['#ui-gw-hw'].said], [true, true,
+    'The driver loaded takes a connection in hardware by the main route, whatever the gateway of its rule: these rules need an os-xgs-npu whose driver keeps the gateway of a rule in hardware (#1184).']);
 
 console.log(failures ? failures + ' of ' + checks + ' checks failed' : checks + ' checks passed');
 process.exit(failures ? 1 : 0);
