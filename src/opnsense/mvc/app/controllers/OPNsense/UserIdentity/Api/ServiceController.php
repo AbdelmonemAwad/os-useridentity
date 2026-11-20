@@ -116,6 +116,69 @@ class ServiceController extends ApiControllerBase
     }
 
     /**
+     * the rules with a gateway that name this plugin's tables (gateways.py): their counts and whether a
+     * connection in hardware keeps a rule's gateway, for the note under their grid
+     */
+    public function gatewaysAction()
+    {
+        $answer = $this->json('gateways');
+        unset($answer['rules']);
+        return $answer;
+    }
+
+    /**
+     * the grid of the rules with a gateway that name this plugin's tables, in their order: each with
+     * the tables it names, its gateway, what pf holds of it and what keeps it from sending by its
+     * gateway; the link to it on its own page
+     */
+    public function searchGatewaysAction()
+    {
+        $states = ['in_force', 'no_route', 'not_loaded', 'unknown', 'off', 'not_pass', 'both_families', 'family',
+            'table_off', 'older'];
+        $problems = ['side', 'gateway_off'];
+        $rows = [];
+        foreach (($this->json('gateways')['rules'] ?? []) as $rule) {
+            if (!is_array($rule)) {
+                continue;
+            }
+            $tables = [];
+            foreach ((array)($rule['tables'] ?? []) as $table) {
+                if (is_array($table)) {
+                    $tables[] = [
+                        'name' => (string)($table['name'] ?? ''),
+                        'side' => ($table['side'] ?? '') === 'destination' ? 'destination' : 'source',
+                        'inverted' => !empty($table['inverted']),
+                        'enabled' => !empty($table['enabled']),
+                    ];
+                }
+            }
+            $id = (string)($rule['id'] ?? '');
+            $new = ($rule['store'] ?? '') === 'rules';
+            $rows[] = [
+                'order' => count($rows),
+                'id' => $id,
+                'store' => $new ? 'rules' : 'filter',
+                'description' => (string)($rule['description'] ?? ''),
+                'interfaces' => implode(', ', array_map('strval', (array)($rule['interfaces'] ?? []))),
+                'family' => (string)($rule['family'] ?? ''),
+                'gateway' => (string)($rule['gateway'] ?? ''),
+                'gateway_kind' => ($rule['gateway_kind'] ?? '') === 'group' ? 'group' : '',
+                'tables' => $tables,
+                'names' => implode(', ', array_column($tables, 'name')),
+                'state' => in_array($rule['state'] ?? '', $states, true) ? $rule['state'] : 'unknown',
+                'problems' => array_values(array_intersect($problems, (array)($rule['problems'] ?? []))),
+                'states' => isset($rule['states']) ? (int)$rule['states'] : null,
+                'packets' => isset($rule['packets']) ? (int)$rule['packets'] : null,
+                'bytes' => isset($rule['bytes']) ? (int)$rule['bytes'] : null,
+                /* the rule on its own page: Firewall: Rules by its uuid, an older one on the migration page */
+                'href' => $new && preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $id) ?
+                    '/ui/firewall/filter#' . $id : '/ui/firewall/migration',
+            ];
+        }
+        return $this->searchRecordsetBase($rows, ['description', 'interfaces', 'gateway', 'names'], 'order');
+    }
+
+    /**
      * The settings saved put into the firewall, in this order: off, the collector stopped and every
      * mapping forgotten first, the tables emptied while their aliases are there; the aliases
      * (aliases.php, and the cut list where os-xgs-npu is installed); syslog-ng's source (syslogng.py),
