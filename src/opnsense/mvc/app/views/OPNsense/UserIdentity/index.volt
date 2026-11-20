@@ -28,7 +28,7 @@
        the difference; wide screens never need to scroll it sideways. */
     @media (min-width: 768px) {
         #grid-map .tabulator-tableholder, #grid-users .tabulator-tableholder, #grid-groups .tabulator-tableholder,
-        #grid-sources .tabulator-tableholder { overflow-x: hidden; }
+        #grid-sources .tabulator-tableholder, #grid-gateways .tabulator-tableholder { overflow-x: hidden; }
     }
     .ui-note { padding: 0 15px 10px; }
     .ui-head { padding: 10px 15px 0; }
@@ -255,6 +255,7 @@
                 $('#grid-groups').bootgrid('reload');
                 $('#grid-users').bootgrid('reload');
             });
+            ajaxGet('/api/useridentity/service/gateways', {}, gwHardware);
         }
 
         /* the table of a group or user row: its alias, and the addresses pf holds there */
@@ -387,6 +388,83 @@
             }
         });
 
+        /* The rules of Firewall: Rules with a gateway that name the plugin's tables (gateways.py): each
+           one's state in OPNsense's own terms, and what else keeps it from its gateway. */
+        const gwStates = {
+            'in_force': ["{{ lang._('in force') }}", 'text-success'],
+            'no_route': ["{{ lang._('loaded without its gateway: its connections take the main route') }}", 'text-warning'],
+            'not_loaded': ["{{ lang._('not in pf: not applied yet, or its gateway is down and Firewall: Settings: Advanced skips the rules of a gateway down') }}", 'text-warning'],
+            'unknown': ["{{ lang._('pf\'s rules could not be read') }}", 'text-muted'],
+            'off': ["{{ lang._('switched off') }}", 'text-muted'],
+            'not_pass': ["{{ lang._('a block or reject rule: OPNsense sends nothing by a gateway on it') }}", 'text-warning'],
+            'both_families': ["{{ lang._('IPv4 and IPv6 in one rule: a gateway is of one family, so OPNsense sends it by none') }}", 'text-warning'],
+            'family': ["{{ lang._('a gateway of the other family: OPNsense loads the rule switched off') }}", 'text-warning'],
+            'table_off': ["{{ lang._('the table it names is switched off') }}", 'text-warning'],
+            'older': ["{{ lang._('an older rule, not checked against pf: the migration page moves it to Firewall: Rules') }}", 'text-muted']
+        };
+        const gwProblems = {
+            'side': "{{ lang._('the table holds devices and is the destination: there it matches connections to them, not from them') }}",
+            'gateway_off': "{{ lang._('its gateway is switched off in System: Gateways') }}"
+        };
+
+        function gwState(row) {
+            const said = gwStates[row.state] || gwStates.unknown;
+            const parts = ['<span class="' + said[1] + '">' + said[0] + '</span>'];
+            $.each(row.problems || [], function (i, p) {
+                if (gwProblems[p]) {
+                    parts.push('<span class="text-warning">' + gwProblems[p] + '</span>');
+                }
+            });
+            return parts.join('<br/>');
+        }
+
+        function gwTables(row) {
+            return $.map(row.tables || [], function (t) {
+                return '<code>' + (t.inverted ? '!' : '') + t.name + '</code>' +
+                    (t.enabled ? '' : ' <span class="text-muted">' + "{{ lang._('switched off') }}" + '</span>');
+            }).join(' ');
+        }
+
+        /* under the grid: whether a connection in hardware keeps the gateway of its rule */
+        function gwHardware(data) {
+            const hw = (data && data.hardware) || {};
+            const $line = $('#ui-gw-hw').removeClass('text-warning').hide();
+            if (!hw.driver) {
+                return;
+            }
+            if (hw.follows) {
+                $line.text(plain("{{ lang._('In hardware a connection keeps the gateway of its rule') }}") + ': ' + count(hw.rt) + ' ' +
+                    plain("{{ lang._('made so since the driver was loaded') }}") + ' · ' + count(hw.kept) + ' ' +
+                    plain("{{ lang._('left to the host') }}")).show();
+            } else {
+                $line.addClass('text-warning').text(plain("{{ lang._('The driver loaded takes a connection in hardware by the main route, whatever the gateway of its rule: these rules need os-xgs-npu updated.') }}")).show();
+            }
+        }
+
+
+        $('#grid-gateways').UIBootgrid({
+            search: '/api/useridentity/service/search_gateways',
+            options: {
+                selection: false,
+                formatters: {
+                    gwRule: function (column, row) {
+                        return '<a href="' + row.href + '">' + (row.description || "{{ lang._('Rule') }}") + '</a>';
+                    },
+                    gwTables: function (column, row) {
+                        return gwTables(row);
+                    },
+                    gwGateway: function (column, row) {
+                        return row.gateway + (row.gateway_kind === 'group' ? ' <span class="text-muted">' + "{{ lang._('Group') }}" + '</span>' : '');
+                    },
+                    gwState: function (column, row) {
+                        return gwState(row);
+                    },
+                    gwNumber: function (column, row) {
+                        return count(row[column.id]);
+                    }
+                }
+            }
+        });
         /* the cards, and the grids of the tab on screen */
         $('#refreshAct').click(function () {
             refresh();
@@ -395,6 +473,8 @@
                 $('#grid-map').bootgrid('reload');
             } else if (tab === '#sources') {
                 $('#grid-sources').bootgrid('reload');
+            } else if (tab === '#groups') {
+                $('#grid-gateways').bootgrid('reload');
             }
         });
 
@@ -603,6 +683,27 @@
             <button id="testAct" class="btn btn-default" type="button">{{ lang._('Test') }}</button>
             <div id="ui-test-result" style="display: none; padding-top: 10px;"></div>
         </div>
+        <div class="xgs-head ui-head">{{ lang._('Rules with a gateway') }}</div>
+        <table id="grid-gateways" class="table table-condensed table-hover table-striped table-responsive">
+            <thead>
+                <tr>
+                    <th data-column-id="order" data-type="numeric" data-identifier="true" data-visible="false">{{ lang._('ID') }}</th>
+                    <th data-column-id="description" data-formatter="gwRule" data-type="string">{{ lang._('Rule') }}</th>
+                    <th data-column-id="interfaces" data-type="string">{{ lang._('Interface') }}</th>
+                    <th data-column-id="names" data-formatter="gwTables" data-type="string">{{ lang._('Tables') }}</th>
+                    <th data-column-id="gateway" data-formatter="gwGateway" data-type="string">{{ lang._('Gateway') }}</th>
+                    <th data-column-id="state" data-formatter="gwState" data-type="string" data-sortable="false">{{ lang._('State') }}</th>
+                    <th data-column-id="states" data-formatter="gwNumber" data-type="numeric" data-width="8em">{{ lang._('Connections') }}</th>
+                    <th data-column-id="packets" data-formatter="gwNumber" data-type="numeric" data-width="8em" data-visible="false">{{ lang._('Packets') }}</th>
+                    <th data-column-id="bytes" data-formatter="gwNumber" data-type="numeric" data-width="8em" data-visible="false">{{ lang._('Bytes') }}</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <div class="text-muted ui-note">
+            {{ lang._('A rule of Firewall: Rules sends the devices of a group or a user by a gateway when their table is its source and the gateway is its Gateway: a pass rule on the interface they come in on, above the rule that passes that network to any. A connection keeps the gateway it began with. With os-xgs-npu, the connections an address has open when it joins a table are cut within a minute and start again by the rule\'s gateway; without it they keep the main route until they end. Leaving a table cuts nothing: what the rule sent by its gateway keeps it until it ends, and new connections take the main route.') }}
+        </div>
+        <div id="ui-gw-hw" class="text-muted ui-note" style="display: none;"></div>
     </div>
     <div id="sources" class="tab-pane">
         <table id="grid-sources" class="table table-condensed table-hover table-striped table-responsive">

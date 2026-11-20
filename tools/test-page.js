@@ -292,5 +292,51 @@ check('Sources: a client not named, and a user of another directory - from RADIU
         sources.reasons({}, { kind: 'portal', reasons: [{ reason: 'another directory', count: 2 }] })],
     ['not a RADIUS client named 4 · a user of another directory 1', 'a user of another directory 2']);
 
+/* the rules with a gateway: each one's state in OPNsense's terms, the tables it names, its gateway, and
+   whether a connection in hardware keeps the gateway of its rule */
+const gw = run.found['#grid-gateways'].grid;
+check('Rules with a gateway: their own search', gw.search, '/api/useridentity/service/search_gateways');
+const gwf = gw.options.formatters;
+check('Rules with a gateway: in force, and a table on the wrong side said beside it',
+    gwf.gwState({}, { state: 'in_force', problems: ['side'] }),
+    '<span class="text-success">in force</span><br/><span class="text-warning">the table holds devices and is the ' +
+    'destination: there it matches connections to them, not from them</span>');
+check('Rules with a gateway: a state or a problem not known - as pf not read, and left out',
+    gwf.gwState({}, { state: 'new', problems: ['new'] }), '<span class="text-muted">pf\'s rules could not be read</span>');
+check('Rules with a gateway: each state its words',
+    ['no_route', 'not_loaded', 'off', 'not_pass', 'both_families', 'family', 'table_off', 'older'].map((s) =>
+        gwf.gwState({}, { state: s, problems: [] }).replace(/<[^>]*>/g, '')),
+    ['loaded without its gateway: its connections take the main route',
+        'not in pf: not applied yet, or its gateway is down and Firewall: Settings: Advanced skips the rules of a gateway down',
+        'switched off', 'a block or reject rule: OPNsense sends nothing by a gateway on it',
+        'IPv4 and IPv6 in one rule: a gateway is of one family, so OPNsense sends it by none',
+        'a gateway of the other family: OPNsense loads the rule switched off', 'the table it names is switched off',
+        'an older rule, not checked against pf: the migration page moves it to Firewall: Rules']);
+check('Rules with a gateway: a gateway switched off',
+    gwf.gwState({}, { state: 'no_route', problems: ['gateway_off'] }).split('<br/>')[1],
+    '<span class="text-warning">its gateway is switched off in System: Gateways</span>');
+check('Rules with a gateway: the tables, inverted and switched off',
+    gwf.gwTables({}, { tables: [{ name: 'uid_grp_A', inverted: true, enabled: true }, { name: 'uid_usr_b', enabled: false }] }),
+    '<code>!uid_grp_A</code> <code>uid_usr_b</code> <span class="text-muted">switched off</span>');
+check('Rules with a gateway: the rule linked to its own page, named Rule when it has no description',
+    [gwf.gwRule({}, { href: '/ui/firewall/filter#x', description: 'Staff by WAN2' }),
+        gwf.gwRule({}, { href: '/ui/firewall/migration', description: '' })],
+    ['<a href="/ui/firewall/filter#x">Staff by WAN2</a>', '<a href="/ui/firewall/migration">Rule</a>']);
+check('Rules with a gateway: a group said',
+    [gwf.gwGateway({}, { gateway: 'WAN2_GW', gateway_kind: '' }), gwf.gwGateway({}, { gateway: 'MULTI', gateway_kind: 'group' })],
+    ['WAN2_GW', 'MULTI <span class="text-muted">Group</span>']);
+check('Rules with a gateway: the connections, none read', [gwf.gwNumber({ id: 'states' }, { states: 1234 }),
+    gwf.gwNumber({ id: 'states' }, { states: null })], [(1234).toLocaleString(), '-']);
+check('no os-xgs-npu driver: no hardware line', run.found['#ui-gw-hw'].shown, false);
+run = page(status({ hardware: { driver: 'octep', follows: true, rt: 5, kept: 0 } }));
+check('a driver that keeps the gateway of a rule in hardware: said, with its counts',
+    [run.found['#ui-gw-hw'].shown, run.found['#ui-gw-hw'].said, run.found['#ui-gw-hw'].classes.includes('text-warning')],
+    [true, 'In hardware a connection keeps the gateway of its rule: 5 made so since the driver was loaded · 0 left to the host',
+        false]);
+check('the gateways asked', run.asked.includes('/api/useridentity/service/gateways'), true);
+run = page(status({ hardware: { driver: 'npuep', follows: false } }));
+check('a driver that does not: warned', [run.found['#ui-gw-hw'].shown, run.found['#ui-gw-hw'].classes.includes('text-warning'),
+    run.found['#ui-gw-hw'].said.startsWith('The driver loaded takes a connection in hardware by the main route')], [true, true, true]);
+
 console.log(failures ? failures + ' of ' + checks + ' checks failed' : checks + ' checks passed');
 process.exit(failures ? 1 : 0);
