@@ -544,8 +544,8 @@ On 2026-11-20, the third part, from this branch, away from an appliance - the ch
   them not counted; a rule switched off, a block and a reject rule, IPv4 and IPv6 in one rule, a gateway
   and a group of the other family, a group's family its first known member's - a group as OPNsense
   26.7 saves it and as before - a gateway of the older gateways section and one config.xml does not
-  hold, a table switched off, a table on the other side, a gateway switched off, an inverted table, a table among other items; a rule with no gateway, with no
-  table of the plugin's, with an owner's alias of its prefix or an alias not there, left out; the older
+  hold, a table switched off, a table on the other side, a gateway switched off, an inverted table, a
+  table among other items; a rule with no gateway, with no table of the plugin's, with an owner's alias of its prefix or an alias not there, left out; the older
   rules of the filter section, by their place, inverted by `not`, switched off as OPNsense reads their
   disabled, linked to the migration page; the order and the counts; the drivers' counts of a rule's
   gateway on the XGS 3300 and the XGS 136, a driver without them and none; the programs' answers and
