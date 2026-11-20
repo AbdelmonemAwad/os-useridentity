@@ -537,14 +537,14 @@ user made on the firewall, which waits - and the page in a browser.
 On 2026-11-20, the third part, from this branch, away from an appliance - the checks, run under Python
 3.14, PHP 8.5 and node 24:
 
-- **the rules with a gateway** - `tools/test-gateways.py`, 42 checks, on config.xml written there,
+- **the rules with a gateway** - `tools/test-gateways.py`, 43 checks, on config.xml written there,
   `pfctl -v -s rules` and sysctl's lines as FreeBSD writes them, and stand-in pfctl and sysctl programs:
   a rule of Firewall: Rules found in pf by its uuid - in force with route-to, loaded without it, not
   loaded, pf not read - its lines' connections and counts summed and a rule without a label between
   them not counted; a rule switched off, a block and a reject rule, IPv4 and IPv6 in one rule, a gateway
-  and a group of the other family, a group's family its first known member's, a gateway of the older
-  gateways section and one config.xml does not hold, a table switched off, a table on the other side, a
-  gateway switched off, an inverted table, a table among other items; a rule with no gateway, with no
+  and a group of the other family, a group's family its first known member's - a group as OPNsense
+  26.7 saves it and as before - a gateway of the older gateways section and one config.xml does not
+  hold, a table switched off, a table on the other side, a gateway switched off, an inverted table, a table among other items; a rule with no gateway, with no
   table of the plugin's, with an owner's alias of its prefix or an alias not there, left out; the older
   rules of the filter section, by their place, inverted by `not`, switched off as OPNsense reads their
   disabled, linked to the migration page; the order and the counts; the drivers' counts of a rule's
