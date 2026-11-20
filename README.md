@@ -546,7 +546,7 @@ user made on the firewall, which waits - and the page in a browser.
 On 2026-11-20, the third part, from this branch, away from an appliance - the checks, run under Python
 3.14, PHP 8.5 and node 24:
 
-- **the rules with a gateway** - `tools/test-gateways.py`, 50 checks, on config.xml written there, `pfctl
+- **the rules with a gateway** - `tools/test-gateways.py`, 51 checks, on config.xml written there, `pfctl
   -v -s rules` and sysctl's lines as FreeBSD writes them, and stand-in pfctl and sysctl programs: a rule
   of Firewall: Rules found in pf by its uuid - in force with route-to, loaded without it, not loaded, pf
   not read - its lines' connections and counts summed and a rule without a label between them not counted;
