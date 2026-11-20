@@ -116,14 +116,12 @@ class ServiceController extends ApiControllerBase
     }
 
     /**
-     * the rules with a gateway that name this plugin's tables (gateways.py): their counts and whether a
-     * connection in hardware keeps a rule's gateway, for the note under their grid
+     * whether a connection in hardware keeps the gateway of its rule, for the line under the grid of the
+     * rules with a gateway: gateways.py asked for the hardware alone, sysctl, not config.xml or pf's rules
      */
     public function gatewaysAction()
     {
-        $answer = $this->json('gateways');
-        unset($answer['rules']);
-        return $answer;
+        return $this->json('gateways', ['hardware']);
     }
 
     /**

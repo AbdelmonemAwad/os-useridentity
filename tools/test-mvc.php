@@ -269,7 +269,8 @@ namespace {
             'state' => 'both_families'],
         ['store' => 'rules', 'id' => 'not-a-uuid', 'state' => 'off', 'interfaces' => ['opt9']],
         'not a row',
-    ], 'counts' => ['rules' => 3], 'pf' => true, 'hardware' => ['driver' => 'octep', 'follows' => true]])];
+    ], 'counts' => ['rules' => 3], 'pf' => true, 'hardware' => ['driver' => 'octep', 'follows' => true]]),
+        'useridentity gateways \'hardware\'' => json_encode(['hardware' => ['driver' => 'octep', 'follows' => true]])];
     $grid = (new ServiceController())->searchGatewaysAction();
     $first = $grid['rows'][0];
     check(count($grid['rows']) === 3 && $grid['sort'] === 'order' &&
@@ -285,9 +286,10 @@ namespace {
     check($first['problems'] === ['side', 'one_family'] && $grid['rows'][1]['state'] === 'unknown' && $grid['rows'][1]['tables'] === [] &&
         $grid['rows'][1]['gateway_kind'] === 'group' && $grid['rows'][1]['states'] === null && $grid['rows'][2]['state'] === 'off',
         'Rules with a gateway: a state or a problem not known not passed on - both_families of before among them - one_family passed, no tables read from a text, no counts as none');
-    check((new ServiceController())->gatewaysAction() === ['counts' => ['rules' => 3], 'pf' => true,
-        'hardware' => ['driver' => 'octep', 'follows' => true]], 'the rules with a gateway: their counts and the hardware, not the rows');
-    Backend::$answers = ['useridentity gateways' => 'not json'];
+    Backend::$asked = [];
+    check((new ServiceController())->gatewaysAction() === ['hardware' => ['driver' => 'octep', 'follows' => true]] &&
+        Backend::$asked === ['useridentity gateways \'hardware\''], 'the rules with a gateway: the hardware alone, asked of sysctl alone');
+    Backend::$answers = ['useridentity gateways' => 'not json', 'useridentity gateways \'hardware\'' => 'not json'];
     check((new ServiceController())->searchGatewaysAction()['rows'] === [] &&
         (new ServiceController())->gatewaysAction() === ['error' => 'No answer could be read.'],
         'the rules with a gateway, no answer: no rows, and said');
