@@ -11,7 +11,9 @@ External alias in Firewall: Aliases for rules to use. A mapping ends at
 a RADIUS Stop or the end of a portal session, at the end of its
 lifetime, or when another device takes the address. Where os-xgs-npu is
 installed, an address that joins a table has its open connections cut.
-Off by default.
+The page lists the rules of Firewall: Rules that send a table by a
+gateway, whether pf holds each with its gateway, and whether a
+connection in hardware keeps it. Off by default.
 
 Plugin Changelog
 ================
