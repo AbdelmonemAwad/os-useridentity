@@ -33,8 +33,11 @@
     .ui-note { padding: 0 15px 10px; }
     .ui-head { padding: 10px 15px 0; }
     .ui-foot { padding: 0 15px 15px; }
+    /* each tab's one line of context; its actions and the full help switch at the end of the line */
+    .ui-bar { padding: 10px 15px; }
+    .ui-bar .pull-right > * { margin-inline-start: 6px; }
     /* NXLog's configuration is read as it is written, left to right, in either language */
-    #ui-nxlog { direction: ltr; text-align: left; margin: 0 15px 10px; white-space: pre; overflow-x: auto; }
+    .ui-nxlog { direction: ltr; text-align: left; white-space: pre; overflow-x: auto; }
 </style>
 
 <script>
@@ -213,7 +216,25 @@
             $('#ui-alone').toggle(!!data.enabled && !data.project);
             $('#ui-source').text(plain("{{ lang._('Not receiving: syslog-ng\'s source is not written.') }}" +
                 (source.reason ? ' ' + source.reason : ''))).toggle(!!data.enabled && named.length > 0 && !source.written);
-            nxlog(data);
+            nxlog_conf = nxlog(data);
+
+            /* an empty grid says why and what to do: off, or no source chosen, comes first */
+            const why = !data.enabled ? "{{ lang._('User Identity is off: turn it on in Settings.') }}" :
+                (!total ? "{{ lang._('No source is chosen: name the domain controllers, or turn on RADIUS accounting or the captive portal, in Settings.') }}" : '');
+            const rows = data.tables || [];
+            empty_line('#ui-map-empty', !c.addresses, why ||
+                "{{ lang._('No address is mapped yet: an address is mapped when a source next sees its user log on.') }}");
+            empty_line('#ui-sources-empty', !(data.sources || []).length, why ||
+                "{{ lang._('Nothing heard yet: no source has sent anything since the collector started.') }}");
+            empty_line('#ui-users-empty', !rows.filter(function (t) { return t.kind === 'user'; }).length,
+                "{{ lang._('No table for a user yet: add one with the + button, then Apply.') }}");
+            empty_line('#ui-groups-empty', !rows.filter(function (t) { return t.kind === 'group'; }).length,
+                "{{ lang._('No table for a group yet: add one with the + button, then Apply.') }}");
+        }
+
+        /* the line beside a grid that says why it is empty, shown only while it is */
+        function empty_line(target, empty, text) {
+            $(target).text(plain(text)).toggle(!!empty);
         }
 
         /* NXLog CE's configuration for a domain controller (settled point 2), as phase 0's lab ran it:
@@ -226,8 +247,8 @@
            number it sent was still UTC's. */
         function nxlog(data) {
             const first = (data.listen || []).filter(function (l) { return l.address; })[0];
-            const host = first ? first.address : "{{ lang._('the address of the firewall on the chosen interface') }}";
-            $('#ui-nxlog').text([
+            const host = first ? first.address : plain("{{ lang._('the address of the firewall on the chosen interface') }}");
+            return [
                 '<Extension json>',
                 '    Module  xm_json',
                 '</Extension>',
@@ -246,8 +267,55 @@
                 '<Route r>',
                 '    Path    security => firewall',
                 '</Route>'
-            ].join('\n'));
+            ].join('\n');
         }
+        let nxlog_conf = nxlog({});
+
+        /* the text on the clipboard: the browser's own way on a secure page, else a selected textarea,
+           as a GUI over plain HTTP needs */
+        function copy_text(text, done) {
+            if (window.isSecureContext && window.navigator && window.navigator.clipboard) {
+                window.navigator.clipboard.writeText(text).then(done);
+                return;
+            }
+            const $area = $('<textarea/>').val(text).css({'position': 'fixed', 'top': 0, 'opacity': 0}).appendTo('body');
+            $area[0].select();
+            document.execCommand('copy');
+            $area.remove();
+            done();
+        }
+
+        /* NXLog CE's configuration is a step taken once on each domain controller: a dialog with it, what
+           two of its lines do and what the domain controllers keep, and a Copy button */
+        function nxlog_dialog() {
+            const $body = $('<div/>')
+                .append($('<p/>').text(plain("{{ lang._('NXLog Community Edition reads the Security log and sends the two events as JSON over TCP. Its configuration, as phase 0\'s lab ran it, to put in nxlog.conf on each domain controller named in Settings, then restart its service:') }}")))
+                .append($('<pre class="ui-nxlog"/>').text(nxlog_conf))
+                .append($('<p class="text-muted"/>').text(plain("{{ lang._('integer($EventTime) / 1000000 makes NXLog CE send the time of each event as seconds since 1970, in UTC, so the firewall reads it right whatever the time zone of the domain controller; without it the time is read in the zone of the firewall. delete($Message) leaves out the long text of each event, which nothing here reads, and keeps each line well under what one datagram to the collector can carry.') }}")))
+                .append($('<p class="text-muted"/>').text(plain("{{ lang._('The domain controllers keep their audit of Kerberos Authentication Service and of Logon for success, as Windows Server does by default. TLS from the domain controllers is not taken yet: the redirect, from their addresses alone, is what lets a line in.') }}")));
+            BootstrapDialog.show({
+                title: plain("{{ lang._('NXLog CE on each domain controller') }}"),
+                message: $body,
+                size: BootstrapDialog.SIZE_WIDE,
+                buttons: [{
+                    label: plain("{{ lang._('Copy') }}"),
+                    icon: 'fa fa-clipboard',
+                    cssClass: 'btn-primary',
+                    action: function (dialog, event) {
+                        const $button = $(event && event.currentTarget ? event.currentTarget : []);
+                        copy_text(nxlog_conf, function () {
+                            $button.find('.fa').removeClass('fa-clipboard').addClass('fa-check');
+                        });
+                    }
+                }, {
+                    label: plain("{{ lang._('Close') }}"),
+                    action: function (dialog) {
+                        dialog.close();
+                    }
+                }]
+            });
+        }
+        $('#nxlogAct').click(nxlog_dialog);
 
         function refresh() {
             ajaxGet('/api/useridentity/service/status', {}, function (data) {
@@ -442,10 +510,20 @@
         }
 
 
+        /* no rule at all, not none that a search phrase finds: the line beside the grid says so */
+        let gwPhrase = '';
         $('#grid-gateways').UIBootgrid({
             search: '/api/useridentity/service/search_gateways',
             options: {
                 selection: false,
+                requestHandler: function (request) {
+                    gwPhrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
+                    return request;
+                },
+                responseHandler: function (response) {
+                    $('#ui-gateways-empty').toggle(!gwPhrase && !(response && response.rows && response.rows.length));
+                    return response;
+                },
                 formatters: {
                     gwRule: function (column, row) {
                         return '<a href="' + row.href + '">' + (row.description || "{{ lang._('Rule') }}") + '</a>';
@@ -582,9 +660,10 @@
 <div class="text-muted clearfix" style="padding: 0 0 10px;">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
     <span id="ui-off" style="display: none;">{{ lang._('User Identity is off: no address is mapped.') }}</span>
-    <span id="ui-project" style="display: none;">{{ lang._('os-xgs-npu is installed: when an address joins one of these tables, XGS: Settings cuts the connections it already has open within a minute, in hardware first, so the rules that name the table apply to all of them. Leaving a table cuts nothing.') }}</span>
-    <span id="ui-alone" style="display: none;">{{ lang._('Without os-xgs-npu no open connection is cut: an address that joins a table keeps the connections it had, and the rules that name the table apply to its new ones.') }}</span>
     <span id="ui-source" class="text-warning" style="display: none;"></span>
+    {# what os-xgs-npu changes is an explanation: shown with full help, the one of the two that holds here #}
+    <span id="ui-project" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('os-xgs-npu is installed: when an address joins one of these tables, XGS: Settings cuts the connections it already has open within a minute, in hardware first, so the rules that name the table apply to all of them. Leaving a table cuts nothing.') }}</span></span>
+    <span id="ui-alone" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('Without os-xgs-npu no open connection is cut: an address that joins a table keeps the connections it had, and the rules that name the table apply to its new ones.') }}</span></span>
 </div>
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
@@ -596,6 +675,16 @@
 
 <div class="tab-content content-box">
     <div id="users" class="tab-pane active">
+        <div class="ui-bar clearfix">
+            <span class="pull-right">
+                <button id="flushAct" class="btn btn-default btn-xs" type="button">{{ lang._('Forget every mapping') }}</button>
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_users"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('Each address with the user a source last saw on it.') }}</span>
+        </div>
+        <div class="hidden text-muted ui-note" data-for="help_for_users">
+            {{ lang._('Each address with the user a source last saw on it: a domain controller, RADIUS accounting or the captive portal. The latest logon wins: an address another user was seen on within the lifetime is shown as shared - a terminal server, or a runas on a client while someone sits at its screen - and as a clash when two sources gave it to two users. A RADIUS or portal session that lost its address to a later logon does not take it back; a clash that lasts - one account that many share on one source, each user\'s own on the other - ends with that account in Ignore users. A RADIUS Stop and the end of a portal session end a mapping at once, unless another session of the same user holds the address or it was renewed since; a domain controller says nothing at a logoff: its mappings end at the end of their lifetime, when another device takes the address, or when forgotten here.') }}
+        </div>
         <table id="grid-map" class="table table-condensed table-hover table-striped table-responsive">
             <thead>
                 <tr>
@@ -603,9 +692,9 @@
                     <th data-column-id="user" data-type="string">{{ lang._('User') }}</th>
                     <th data-column-id="groups" data-formatter="groups" data-type="string">{{ lang._('Groups') }}</th>
                     <th data-column-id="source" data-formatter="source" data-type="string">{{ lang._('Source') }}</th>
-                    <th data-column-id="first" data-formatter="time" data-type="numeric">{{ lang._('Since') }}</th>
+                    <th data-column-id="first" data-formatter="time" data-type="numeric" data-visible="false">{{ lang._('Since') }}</th>
                     <th data-column-id="last" data-formatter="time" data-type="numeric">{{ lang._('Last event') }}</th>
-                    <th data-column-id="expires" data-formatter="time" data-type="numeric">{{ lang._('Until') }}</th>
+                    <th data-column-id="expires" data-formatter="time" data-type="numeric" data-visible="false">{{ lang._('Until') }}</th>
                     <th data-column-id="mac" data-formatter="mono" data-type="string" data-visible="false">{{ lang._('MAC') }}</th>
                     <th data-column-id="shared" data-formatter="shared" data-type="string">{{ lang._('Shared') }}</th>
                 </tr>
@@ -613,10 +702,7 @@
             <tbody></tbody>
             <tfoot></tfoot>
         </table>
-        <div class="text-muted ui-note clearfix">
-            <button id="flushAct" class="btn btn-default btn-xs pull-right" type="button">{{ lang._('Forget every mapping') }}</button>
-            {{ lang._('Each address with the user a source last saw on it: a domain controller, RADIUS accounting or the captive portal. The latest logon wins: an address another user was seen on within the lifetime is shown as shared - a terminal server, or a runas on a client while someone sits at its screen - and as a clash when two sources gave it to two users. A RADIUS or portal session that lost its address to a later logon does not take it back; a clash that lasts - one account that many share on one source, each user\'s own on the other - ends with that account in Ignore users. A RADIUS Stop and the end of a portal session end a mapping at once, unless another session of the same user holds the address or it was renewed since; a domain controller says nothing at a logoff: its mappings end at the end of their lifetime, when another device takes the address, or when forgotten here.') }}
-        </div>
+        <div id="ui-map-empty" class="text-muted ui-note" style="display: none;"></div>
         <div class="xgs-head ui-head">{{ lang._('A table for a user') }}</div>
         <table id="grid-users" class="table table-condensed table-hover table-striped" data-editDialog="DialogUser">
             <thead>
@@ -641,12 +727,22 @@
                 </tr>
             </tfoot>
         </table>
+        <div id="ui-users-empty" class="text-muted ui-note" style="display: none;"></div>
         <div class="ui-foot">
             <button id="applyUsersAct" class="btn btn-primary" type="button"><b>{{ lang._('Apply') }}</b> <i id="ui-users-progress"></i></button>
             <div id="ui-users-result" style="display: none; padding-top: 10px;"></div>
         </div>
     </div>
     <div id="groups" class="tab-pane">
+        <div class="ui-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_groups"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('A table for each group: the addresses of its users, for a rule\'s source or destination.') }}</span>
+        </div>
+        <div class="hidden text-muted ui-note" data-for="help_for_groups">
+            {{ lang._('A table for each group: the addresses of its users, asked of the directory chosen in Settings when a user is first seen and again after 15 minutes. Each is an External alias in Firewall: Aliases, for a rule\'s source or destination. Changes here take effect with Apply.') }}
+        </div>
         <table id="grid-groups" class="table table-condensed table-hover table-striped" data-editDialog="DialogGroup">
             <thead>
                 <tr>
@@ -670,9 +766,7 @@
                 </tr>
             </tfoot>
         </table>
-        <div class="text-muted ui-note">
-            {{ lang._('A table for each group: the addresses of its users, asked of the directory chosen in Settings when a user is first seen and again after 15 minutes. Each is an External alias in Firewall: Aliases, for a rule\'s source or destination. Changes here take effect with Apply.') }}
-        </div>
+        <div id="ui-groups-empty" class="text-muted ui-note" style="display: none;"></div>
         <div class="ui-foot">
             <button id="applyGroupsAct" class="btn btn-primary" type="button"><b>{{ lang._('Apply') }}</b> <i id="ui-groups-progress"></i></button>
             <div id="ui-groups-result" style="display: none; padding-top: 10px;"></div>
@@ -700,12 +794,26 @@
             </thead>
             <tbody></tbody>
         </table>
-        <div class="text-muted ui-note">
+        <div id="ui-gateways-empty" class="text-muted ui-note" style="display: none;">{{ lang._('No rule of Firewall: Rules sends one of these tables by a gateway yet.') }}</div>
+        <div class="hidden text-muted ui-note" data-for="help_for_groups">
             {{ lang._('A rule of Firewall: Rules sends the devices of a group or a user by a gateway when their table is its source and the gateway is its Gateway: a pass rule on the interface they come in on, above the rule that passes that network to any. A connection keeps the gateway it began with. With os-xgs-npu, the connections an address has open when it joins a table are cut within a minute and start again by the rule\'s gateway; without it they keep the main route until they end. Leaving a table cuts nothing: what the rule sent by its gateway keeps it until it ends, and new connections take the main route.') }}
         </div>
         <div id="ui-gw-hw" class="text-muted ui-note" style="display: none;"></div>
     </div>
     <div id="sources" class="tab-pane">
+        <div class="ui-bar clearfix">
+            <span class="pull-right">
+                <button id="nxlogAct" class="btn btn-default btn-xs" type="button"><i class="fa fa-fw fa-file-code-o"></i> {{ lang._('NXLog configuration') }}</button>
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_sources"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('What each source sent since the collector started.') }}</span>
+        </div>
+        <div class="hidden text-muted ui-note" data-for="help_for_sources">
+            {{ lang._('Since the collector started: the lines each sender sent, the events taken - a ticket issued (4768) or a logon to the domain controller with an address (4624) - those that mapped an address or renewed one, those older than Stale after when they came, those refused and why, and the other events counted and set aside. Late: how long after it happened the last event came. Lines are counted, never kept.') }}
+        </div>
+        <div class="hidden text-muted ui-note" data-for="help_for_sources">
+            {{ lang._('RADIUS: each client named in Settings, and any other of os-freeradius whose accounting was read and refused - its records, the addresses a Start or an Interim-Update mapped or renewed, those a Stop ended, those older than the mapping lifetime when read (stale), those refused and why; Accounting-On and Accounting-Off among the others, each ending the sessions of the NAS it names - os-freeradius names the one that sent it when the request names none. Captive Portal: each zone switched on - the sessions it held, the addresses they mapped and those their end took out, and those refused and why.') }}
+        </div>
         <table id="grid-sources" class="table table-condensed table-hover table-striped table-responsive">
             <thead>
                 <tr>
@@ -714,37 +822,21 @@
                     <th data-column-id="address" data-formatter="sender" data-type="string">{{ lang._('Sender') }}</th>
                     <th data-column-id="hostname" data-type="string">{{ lang._('Name') }}</th>
                     <th data-column-id="last_line" data-formatter="time" data-type="numeric">{{ lang._('Last heard') }}</th>
-                    <th data-column-id="last_event" data-formatter="time" data-type="numeric">{{ lang._('Last event') }}</th>
-                    <th data-column-id="late" data-formatter="late" data-type="numeric" data-width="7em">{{ lang._('Late') }}</th>
-                    <th data-column-id="accepted" data-formatter="number" data-type="numeric" data-width="7em">{{ lang._('Taken') }}</th>
+                    <th data-column-id="last_event" data-formatter="time" data-type="numeric" data-visible="false">{{ lang._('Last event') }}</th>
+                    <th data-column-id="late" data-formatter="late" data-type="numeric" data-width="7em" data-visible="false">{{ lang._('Late') }}</th>
+                    <th data-column-id="accepted" data-formatter="number" data-type="numeric" data-width="7em" data-visible="false">{{ lang._('Taken') }}</th>
                     <th data-column-id="joined" data-formatter="number" data-type="numeric" data-width="7em">{{ lang._('Mapped') }}</th>
-                    <th data-column-id="renewed" data-formatter="number" data-type="numeric" data-width="7em">{{ lang._('Renewed') }}</th>
-                    <th data-column-id="ended" data-formatter="number" data-type="numeric" data-width="7em">{{ lang._('Ended') }}</th>
-                    <th data-column-id="stale" data-formatter="number" data-type="numeric" data-width="7em">{{ lang._('Stale') }}</th>
+                    <th data-column-id="renewed" data-formatter="number" data-type="numeric" data-width="7em" data-visible="false">{{ lang._('Renewed') }}</th>
+                    <th data-column-id="ended" data-formatter="number" data-type="numeric" data-width="7em" data-visible="false">{{ lang._('Ended') }}</th>
+                    <th data-column-id="stale" data-formatter="number" data-type="numeric" data-width="7em" data-visible="false">{{ lang._('Stale') }}</th>
                     <th data-column-id="reasons" data-formatter="reasons" data-type="string" data-sortable="false">{{ lang._('Refused') }}</th>
-                    <th data-column-id="other" data-formatter="number" data-type="numeric" data-width="7em">{{ lang._('Other events') }}</th>
+                    <th data-column-id="other" data-formatter="number" data-type="numeric" data-width="7em" data-visible="false">{{ lang._('Other events') }}</th>
                 </tr>
             </thead>
             <tbody></tbody>
             <tfoot></tfoot>
         </table>
-        <div class="text-muted ui-note">
-            {{ lang._('Since the collector started: the lines each sender sent, the events taken - a ticket issued (4768) or a logon to the domain controller with an address (4624) - those that mapped an address or renewed one, those older than Stale after when they came, those refused and why, and the other events counted and set aside. Late: how long after it happened the last event came. Lines are counted, never kept.') }}
-        </div>
-        <div class="text-muted ui-note">
-            {{ lang._('RADIUS: each client named in Settings, and any other of os-freeradius whose accounting was read and refused - its records, the addresses a Start or an Interim-Update mapped or renewed, those a Stop ended, those older than the mapping lifetime when read (stale), those refused and why; Accounting-On and Accounting-Off among the others, each ending the sessions of the NAS it names - os-freeradius names the one that sent it when the request names none. Captive Portal: each zone switched on - the sessions it held, the addresses they mapped and those their end took out, and those refused and why.') }}
-        </div>
-        <div class="xgs-head ui-head">{{ lang._('NXLog CE on each domain controller') }}</div>
-        <div class="text-muted ui-note">
-            {{ lang._('NXLog Community Edition reads the Security log and sends the two events as JSON over TCP. Its configuration, as phase 0\'s lab ran it, to put in nxlog.conf on each domain controller named in Settings, then restart its service:') }}
-        </div>
-        <pre id="ui-nxlog"></pre>
-        <div class="text-muted ui-note">
-            {{ lang._('integer($EventTime) / 1000000 makes NXLog CE send the time of each event as seconds since 1970, in UTC, so the firewall reads it right whatever the time zone of the domain controller; without it the time is read in the zone of the firewall. delete($Message) leaves out the long text of each event, which nothing here reads, and keeps each line well under what one datagram to the collector can carry.') }}
-        </div>
-        <div class="text-muted ui-note">
-            {{ lang._('The domain controllers keep their audit of Kerberos Authentication Service and of Logon for success, as Windows Server does by default. TLS from the domain controllers is not taken yet: the redirect, from their addresses alone, is what lets a line in.') }}
-        </div>
+        <div id="ui-sources-empty" class="text-muted ui-note" style="display: none;"></div>
     </div>
     <div id="settings" class="tab-pane">
         {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general', 'apply_btn_id': 'applyAct']) }}

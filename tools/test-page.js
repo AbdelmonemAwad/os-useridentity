@@ -14,7 +14,9 @@
  * that cannot be read, no source chosen); the warning about syslog-ng's source only where domain
  * controllers are named; a status that cannot be read - and the grids' formatters: each mapping's
  * source, a clash and a share; each sender's source and name, and its refusals in the words of its
- * source - a client not named, a user of another directory among them.
+ * source - a client not named, a user of another directory among them - and the line beside each empty
+ * grid that says why (off, no source chosen, nothing yet), and NXLog CE's configuration behind its
+ * button: the dialog, the firewall's address and port in it, and its Copy.
  *
  *   node tools/test-page.js
  */
@@ -111,6 +113,7 @@ class El {
     UIBootgrid(options) { this.grid = options; return this; }
     bootgrid() { return this; }
     selectpicker() { return this; }
+    find(selector) { return this.children.find((c) => c.classes.includes(selector.replace(/^\./, ''))) || new El(selector); }
 }
 
 /* the page, run once with the status it is given */
@@ -118,6 +121,8 @@ function page(status) {
     const found = {};
     const ready = [];
     const asked = [];
+    const dialogs = [];
+    const copied = [];
 
     function $(what) {
         if (typeof what === 'function') {
@@ -160,19 +165,20 @@ function page(status) {
     const sandbox = {
         $: $,
         document: {},
-        window: { location: { hash: '' } },
+        window: { location: { hash: '' }, isSecureContext: true,
+            navigator: { clipboard: { writeText: (text) => { copied.push(text); return { then: (done) => done() }; } } } },
         history: { pushState: () => undefined },
         console: console,
         ajaxGet: (url, data, done) => { asked.push(url); done(status); },
         ajaxCall: (url) => { asked.push(url); },
         mapDataToFormUI: () => ({ done: (handler) => handler() }),
         saveFormToEndpoint: () => undefined,
-        BootstrapDialog: { confirm: () => undefined, TYPE_WARNING: 'warning' }
+        BootstrapDialog: { confirm: () => undefined, show: (options) => { dialogs.push(options); }, TYPE_WARNING: 'warning' }
     };
     vm.createContext(sandbox);
     vm.runInContext(script(), sandbox);
     ready.forEach((handler) => handler());
-    return { found: found, asked: asked };
+    return { found: found, asked: asked, dialogs: dialogs, copied: copied };
 }
 
 /* the cards as [state, key, value, sub] */
@@ -340,6 +346,57 @@ run = page(status({ hardware: { driver: 'npuep', follows: false } }));
 check('a driver that does not: warned', [run.found['#ui-gw-hw'].shown, run.found['#ui-gw-hw'].classes.includes('text-warning'),
     run.found['#ui-gw-hw'].said], [true, true,
     'The driver loaded takes a connection in hardware by the main route, whatever the gateway of its rule: these rules need an os-xgs-npu whose driver keeps the gateway of a rule in hardware (#1184).']);
+
+/* an empty grid says why: off, or no source chosen, before what each grid lacks */
+function empties(run) {
+    return ['#ui-map-empty', '#ui-sources-empty', '#ui-users-empty', '#ui-groups-empty'].map((id) =>
+        run.found[id].shown ? run.found[id].said : null);
+}
+run = page(status({ tables: BASE.tables.concat([{ kind: 'user', enabled: true, alias: 'uid_usr_user1', present: true, entries: 1 }]) }));
+check('rows everywhere: no empty line', empties(run), [null, null, null, null]);
+run = page(status({ enabled: false, counts: {}, sources: [], tables: [] }));
+check('off: the map and the sources say so, the tables say how to add one', empties(run),
+    ['User Identity is off: turn it on in Settings.', 'User Identity is off: turn it on in Settings.',
+        'No table for a user yet: add one with the + button, then Apply.',
+        'No table for a group yet: add one with the + button, then Apply.']);
+run = page(status({ counts: {}, sources: [], radius: { on: false }, portal: { on: false } }));
+check('on, no source chosen: said where the map and the sources are empty', empties(run).slice(0, 2),
+    ['No source is chosen: name the domain controllers, or turn on RADIUS accounting or the captive portal, in Settings.',
+        'No source is chosen: name the domain controllers, or turn on RADIUS accounting or the captive portal, in Settings.']);
+run = page(status({ counts: { users: 0, addresses: 0 }, sources: [], radius: { on: true, found: false, clients: 1 },
+    portal: { on: false } }));
+check('on, a source chosen, nothing yet: each grid its own line', empties(run).slice(0, 2),
+    ['No address is mapped yet: an address is mapped when a source next sees its user log on.',
+        'Nothing heard yet: no source has sent anything since the collector started.']);
+
+/* the rules with a gateway: none at all said, none a search finds not */
+const gwGrid = run.found['#grid-gateways'].grid.options;
+gwGrid.requestHandler({ searchPhrase: '' });
+gwGrid.responseHandler({ rows: [], total: 0 });
+const gwNone = run.found['#ui-gateways-empty'].shown;
+gwGrid.requestHandler({ searchPhrase: 'staff' });
+gwGrid.responseHandler({ rows: [], total: 0 });
+const gwSearched = run.found['#ui-gateways-empty'].shown;
+gwGrid.requestHandler({ searchPhrase: '' });
+gwGrid.responseHandler({ rows: [{ order: 0 }], total: 1 });
+check('Rules with a gateway: no rule said; nothing a search finds, and rules, not',
+    [gwNone, gwSearched, run.found['#ui-gateways-empty'].shown], [true, false, false]);
+
+/* NXLog CE's configuration: behind its button, in a dialog, with the firewall's address and port, and copied */
+run = page(status({ port: 5514 }));
+check('NXLog CE: no dialog until the button', run.dialogs.length, 0);
+run.found['#nxlogAct'].handlers.click();
+const dialog = run.dialogs[0];
+const pre = dialog.message.children.find((c) => c.classes.includes('ui-nxlog'));
+check('NXLog CE: the dialog, its title, its two buttons', [dialog.title, dialog.buttons.map((b) => b.label)],
+    ['NXLog CE on each domain controller', ['Copy', 'Close']]);
+check('NXLog CE: the configuration to the first interface\'s address and the port',
+    [pre.said.includes('    Host    192.0.2.1'), pre.said.includes('    Port    5514'), pre.said.includes('DateFormat')],
+    [true, true, false]);
+const icon = new El('<i class="fa fa-clipboard">').addClass('fa fa-clipboard');
+dialog.buttons[0].action({}, { currentTarget: new El('<button>').append(icon) });
+check('NXLog CE: Copy puts the configuration on the clipboard and says so', [run.copied, icon.classes.includes('fa-check')],
+    [[pre.said], true]);
 
 console.log(failures ? failures + ' of ' + checks + ' checks failed' : checks + ' checks passed');
 process.exit(failures ? 1 : 0);

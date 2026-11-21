@@ -79,7 +79,9 @@ by default:
   Groups (the group rows, the addresses each table holds, and a Test that asks the directory about one
   user), Sources (each domain controller, RADIUS client and portal zone: when it was last heard, its last
   event, how late it came, what was taken, mapped, renewed, ended, stale and refused and why; and
-  NXLog's configuration) and Settings;
+  NXLog's configuration behind its own button, in a dialog with a Copy button) and Settings. Each tab
+  says in one line what it shows; what each column means is in its full help, and the columns read
+  less often are in the grid's column chooser. An empty grid says why it is empty and what to do;
 - **alerts** - a domain controller silent for the minutes Settings gives, the directory failing, an
   address newly shared: one file each in os-xgs-npu's form under `/var/db/os-useridentity/alerts`, for
   os-netreport to send.
@@ -592,11 +594,11 @@ without), and does what the page's Apply does. Nothing is mapped until it is on,
 controllers named in Settings, a directory chosen and group or user rows given. Safe to run again: the
 settings in config.xml are kept. No package is needed beside it: py-ldap3 is part of OPNsense's core.
 
-Then, on each domain controller: NXLog Community Edition, with the configuration Sources shows. For
-RADIUS accounting: os-freeradius, each NAS a client of it with its accounting sent there, and named in
-Settings' RADIUS clients when its names are the ones FreeRADIUS authenticated
-([above](#radius-and-the-captive-portal)). For the captive portal: a zone of Services: Captive Portal
-with a login.
+Then, on each domain controller: NXLog Community Edition, with the configuration that Sources' NXLog
+configuration button gives. For RADIUS accounting: os-freeradius, each NAS a client of it with its
+accounting sent there, and named in Settings' RADIUS clients when its names are the ones FreeRADIUS
+authenticated ([above](#radius-and-the-captive-portal)). For the captive portal: a zone of Services:
+Captive Portal with a login.
 
 `sh install/uninstall.sh` stops the collector, forgets the map, takes the plugin's aliases out of
 Firewall: Aliases and XGS: Settings' cut list (switched off instead where a rule or a setting still
