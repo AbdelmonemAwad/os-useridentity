@@ -65,10 +65,16 @@ class El {
         this.shown = null;
         this.handlers = {};
         this.grid = null;
+        this.parent = null;
+        this.value = '';
+        this[0] = { focus: () => undefined, select: () => undefined, el: this };
     }
 
     empty() { this.children = []; this.said = ''; return this; }
-    append(child) { this.children.push(child); return this; }
+    append(child) { this.children.push(child); if (child instanceof El) { child.parent = this; } return this; }
+    appendTo(parent) { parent.append(this); return this; }
+    remove() { if (this.parent) { this.parent.children = this.parent.children.filter((c) => c !== this); } return this; }
+    css() { return this; }
     addClass(names) {
         String(names).split(/\s+/).filter(Boolean).forEach((n) => { if (!this.classes.includes(n)) { this.classes.push(n); } });
         return this;
@@ -106,7 +112,7 @@ class El {
     show() { this.shown = true; return this; }
     hide() { this.shown = false; return this; }
     prop() { return this; }
-    val() { return ''; }
+    val(value) { if (value === undefined) { return this.value; } this.value = String(value); return this; }
     click(handler) { this.handlers.click = handler; return this; }
     on(event, handler) { this.handlers[event] = handler; return this; }
     tab() { return this; }
@@ -116,13 +122,17 @@ class El {
     find(selector) { return this.children.find((c) => c.classes.includes(selector.replace(/^\./, ''))) || new El(selector); }
 }
 
-/* the page, run once with the status it is given */
-function page(status) {
+/* the page, run once with the status it is given; env: a secure page or not, and what the browser's
+   copy does - the clipboard's writeText resolving or rejecting, execCommand('copy') true or false */
+function page(status, env) {
+    env = Object.assign({ secure: true, clipboard: true, execCommand: true }, env || {});
     const found = {};
     const ready = [];
     const asked = [];
     const dialogs = [];
     const copied = [];
+    const selected = [];
+    const areas = [];
 
     function $(what) {
         if (typeof what === 'function') {
@@ -137,6 +147,9 @@ function page(status) {
         }
         if (typeof what === 'string' && what.startsWith('<')) {
             const made = new El(what);
+            if (what.startsWith('<textarea')) {
+                areas.push(made);
+            }
             const cls = what.match(/class="([^"]*)"/);
             return cls ? made.addClass(cls[1]) : made;
         }
@@ -164,9 +177,15 @@ function page(status) {
     };
     const sandbox = {
         $: $,
-        document: {},
-        window: { location: { hash: '' }, isSecureContext: true,
-            navigator: { clipboard: { writeText: (text) => { copied.push(text); return { then: (done) => done() }; } } } },
+        document: { execCommand: (what) => {
+            if (what === 'copy' && env.execCommand) { copied.push(areas[areas.length - 1].value); }
+            return env.execCommand;
+        } },
+        window: { location: { hash: '' }, isSecureContext: env.secure,
+            getSelection: () => ({ selectAllChildren: (node) => { selected.push(node.el); } }),
+            navigator: { clipboard: { writeText: (text) => ({ then: (done, failed) => {
+                if (env.clipboard) { copied.push(text); done(); } else { failed(); }
+            } }) } } },
         history: { pushState: () => undefined },
         console: console,
         ajaxGet: (url, data, done) => { asked.push(url); done(status); },
@@ -178,7 +197,7 @@ function page(status) {
     vm.createContext(sandbox);
     vm.runInContext(script(), sandbox);
     ready.forEach((handler) => handler());
-    return { found: found, asked: asked, dialogs: dialogs, copied: copied };
+    return { found: found, asked: asked, dialogs: dialogs, copied: copied, selected: selected, areas: areas };
 }
 
 /* the cards as [state, key, value, sub] */
@@ -349,16 +368,14 @@ check('a driver that does not: warned', [run.found['#ui-gw-hw'].shown, run.found
 
 /* an empty grid says why: off, or no source chosen, before what each grid lacks */
 function empties(run) {
-    return ['#ui-map-empty', '#ui-sources-empty', '#ui-users-empty', '#ui-groups-empty'].map((id) =>
-        run.found[id].shown ? run.found[id].said : null);
+    return ['#ui-map-empty', '#ui-sources-empty'].map((id) =>
+        run.found[id] && run.found[id].shown ? run.found[id].said : null);
 }
 run = page(status({ tables: BASE.tables.concat([{ kind: 'user', enabled: true, alias: 'uid_usr_user1', present: true, entries: 1 }]) }));
-check('rows everywhere: no empty line', empties(run), [null, null, null, null]);
+check('rows everywhere: no empty line', empties(run), [null, null]);
 run = page(status({ enabled: false, counts: {}, sources: [], tables: [] }));
-check('off: the map and the sources say so, the tables say how to add one', empties(run),
-    ['User Identity is off: turn it on in Settings.', 'User Identity is off: turn it on in Settings.',
-        'No table for a user yet: add one with the + button, then Apply.',
-        'No table for a group yet: add one with the + button, then Apply.']);
+check('off: the map and the sources say so', empties(run),
+    ['User Identity is off: turn it on in Settings.', 'User Identity is off: turn it on in Settings.']);
 run = page(status({ counts: {}, sources: [], radius: { on: false }, portal: { on: false } }));
 check('on, no source chosen: said where the map and the sources are empty', empties(run).slice(0, 2),
     ['No source is chosen: name the domain controllers, or turn on RADIUS accounting or the captive portal, in Settings.',
@@ -369,18 +386,31 @@ check('on, a source chosen, nothing yet: each grid its own line', empties(run).s
     ['No address is mapped yet: an address is mapped when a source next sees its user log on.',
         'Nothing heard yet: no source has sent anything since the collector started.']);
 
-/* the rules with a gateway: none at all said, none a search finds not */
-const gwGrid = run.found['#grid-gateways'].grid.options;
-gwGrid.requestHandler({ searchPhrase: '' });
-gwGrid.responseHandler({ rows: [], total: 0 });
-const gwNone = run.found['#ui-gateways-empty'].shown;
-gwGrid.requestHandler({ searchPhrase: 'staff' });
-gwGrid.responseHandler({ rows: [], total: 0 });
-const gwSearched = run.found['#ui-gateways-empty'].shown;
-gwGrid.requestHandler({ searchPhrase: '' });
-gwGrid.responseHandler({ rows: [{ order: 0 }], total: 1 });
-check('Rules with a gateway: no rule said; nothing a search finds, and rules, not',
-    [gwNone, gwSearched, run.found['#ui-gateways-empty'].shown], [true, false, false]);
+/* the grids the status call does not decide - the tables the page edits, the rules with a gateway - from
+   each grid's own answer, every time it loads: none at all said; none a search finds, rows, or a call that
+   failed, not; and gone after a first row is added, back after the last is deleted */
+function by_grid(grid, line) {
+    const options = run.found[grid].grid.options;
+    const shown = [];
+    [['', { rows: [], total: 0 }], ['staff', { rows: [], total: 0 }], ['', { rows: [{ uuid: 'a' }], total: 1 }],
+        ['', { rows: [], total: 0 }], ['', { error: 'failed' }]].forEach((step) => {
+        options.requestHandler({ searchPhrase: step[0] });
+        options.responseHandler(step[1]);
+        shown.push(run.found[line].shown ? run.found[line].said : null);
+    });
+    return shown;
+}
+check('the status call no longer decides the tables\' lines', page(status({ tables: [] })).found['#ui-users-empty'], undefined);
+check('A table for a user: from the grid itself - none, a search, a row added, the last deleted, a failed call',
+    by_grid('#grid-users', '#ui-users-empty'),
+    ['No table for a user yet: add one with the + button, then Apply.', null, null,
+        'No table for a user yet: add one with the + button, then Apply.', null]);
+check('A table for a group: the same', by_grid('#grid-groups', '#ui-groups-empty'),
+    ['No table for a group yet: add one with the + button, then Apply.', null, null,
+        'No table for a group yet: add one with the + button, then Apply.', null]);
+check('Rules with a gateway: the same', by_grid('#grid-gateways', '#ui-gateways-empty'),
+    ['No rule of Firewall: Rules sends one of these tables by a gateway yet.', null, null,
+        'No rule of Firewall: Rules sends one of these tables by a gateway yet.', null]);
 
 /* NXLog CE's configuration: behind its button, in a dialog, with the firewall's address and port, and copied */
 run = page(status({ port: 5514 }));
@@ -393,10 +423,32 @@ check('NXLog CE: the dialog, its title, its two buttons', [dialog.title, dialog.
 check('NXLog CE: the configuration to the first interface\'s address and the port',
     [pre.said.includes('    Host    192.0.2.1'), pre.said.includes('    Port    5514'), pre.said.includes('DateFormat')],
     [true, true, false]);
-const icon = new El('<i class="fa fa-clipboard">').addClass('fa fa-clipboard');
-dialog.buttons[0].action({}, { currentTarget: new El('<button>').append(icon) });
-check('NXLog CE: Copy puts the configuration on the clipboard and says so', [run.copied, icon.classes.includes('fa-check')],
-    [[pre.said], true]);
+/* Copy pressed: the button's icon, the warning under the configuration, and what was selected */
+function copy(env) {
+    const r = page(status({ port: 5514 }), env);
+    r.found['#nxlogAct'].handlers.click();
+    const d = r.dialogs[0];
+    const icon = new El('<span class="fa fa-clipboard">').addClass('fa fa-clipboard');
+    const button = new El('<button>').append(icon);
+    const before = r.areas.length;
+    d.buttons[0].action({ getButton: (id) => (id === d.buttons[0].id ? button : new El('none')) });
+    const body = d.message;
+    const failed = body.children.find((c) => c.classes.includes('text-warning'));
+    const conf = body.children.find((c) => c.classes.includes('ui-nxlog'));
+    return { copied: r.copied.map((t) => t === conf.said), check: icon.classes.includes('fa-check'), failed: failed.shown,
+        selected: r.selected.map((n) => n === conf), areas: r.areas.slice(before).map((a) => [a.parent === body, body.children.includes(a)]) };
+}
+check('NXLog CE: no warning until Copy fails',
+    dialog.message.children.find((c) => c.classes.includes('text-warning')).shown, false);
+check('NXLog CE: Copy on a secure page - on the clipboard, a check mark', copy({}),
+    { copied: [true], check: true, failed: false, selected: [], areas: [] });
+check('NXLog CE: Copy the browser refuses - no check mark, the configuration selected, Ctrl+C said',
+    copy({ clipboard: false }), { copied: [], check: false, failed: true, selected: [true], areas: [] });
+check('NXLog CE: Copy over plain HTTP - a textarea inside the dialog, copied, taken out again',
+    copy({ secure: false }), { copied: [true], check: true, failed: false, selected: [], areas: [[true, false]] });
+check('NXLog CE: Copy over plain HTTP that copies nothing - no check mark, selected, said',
+    copy({ secure: false, execCommand: false }),
+    { copied: [], check: false, failed: true, selected: [true], areas: [[true, false]] });
 
 console.log(failures ? failures + ' of ' + checks + ' checks failed' : checks + ' checks passed');
 process.exit(failures ? 1 : 0);

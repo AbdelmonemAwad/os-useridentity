@@ -221,20 +221,33 @@
             /* an empty grid says why and what to do: off, or no source chosen, comes first */
             const why = !data.enabled ? "{{ lang._('User Identity is off: turn it on in Settings.') }}" :
                 (!total ? "{{ lang._('No source is chosen: name the domain controllers, or turn on RADIUS accounting or the captive portal, in Settings.') }}" : '');
-            const rows = data.tables || [];
             empty_line('#ui-map-empty', !c.addresses, why ||
                 "{{ lang._('No address is mapped yet: an address is mapped when a source next sees its user log on.') }}");
             empty_line('#ui-sources-empty', !(data.sources || []).length, why ||
                 "{{ lang._('Nothing heard yet: no source has sent anything since the collector started.') }}");
-            empty_line('#ui-users-empty', !rows.filter(function (t) { return t.kind === 'user'; }).length,
-                "{{ lang._('No table for a user yet: add one with the + button, then Apply.') }}");
-            empty_line('#ui-groups-empty', !rows.filter(function (t) { return t.kind === 'group'; }).length,
-                "{{ lang._('No table for a group yet: add one with the + button, then Apply.') }}");
         }
 
         /* the line beside a grid that says why it is empty, shown only while it is */
         function empty_line(target, empty, text) {
             $(target).text(plain(text)).toggle(!!empty);
+        }
+
+        /* the same line for a grid the page edits, or one the status call does not count: decided from
+           the grid's own answer each time it loads - after an add or a delete too - and not shown when a
+           search phrase found nothing, or when the answer is not a list of rows (a call that failed) */
+        function empty_by_grid(target, text) {
+            let phrase = '';
+            return {
+                requestHandler: function (request) {
+                    phrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
+                    return request;
+                },
+                responseHandler: function (response) {
+                    const rows = response && Array.isArray(response.rows) ? response.rows : null;
+                    empty_line(target, !phrase && rows !== null && !rows.length, text);
+                    return response;
+                }
+            };
         }
 
         /* NXLog CE's configuration for a domain controller (settled point 2), as phase 0's lab ran it:
@@ -271,26 +284,38 @@
         }
         let nxlog_conf = nxlog({});
 
-        /* the text on the clipboard: the browser's own way on a secure page, else a selected textarea,
-           as a GUI over plain HTTP needs */
-        function copy_text(text, done) {
+        /* the text on the clipboard: the browser's own way on a secure page, else a selected textarea, as
+           a GUI over plain HTTP needs. The textarea goes inside the open dialog ($within): Bootstrap's
+           modal takes the focus back from anything outside it, and the selection with it. done() only
+           when the text was copied; failed() when the browser refused, or copied nothing. */
+        function copy_text(text, $within, done, failed) {
             if (window.isSecureContext && window.navigator && window.navigator.clipboard) {
-                window.navigator.clipboard.writeText(text).then(done);
+                window.navigator.clipboard.writeText(text).then(done, failed);
                 return;
             }
-            const $area = $('<textarea/>').val(text).css({'position': 'fixed', 'top': 0, 'opacity': 0}).appendTo('body');
-            $area[0].select();
-            document.execCommand('copy');
+            const $area = $('<textarea readonly/>').val(text)
+                .css({'position': 'absolute', 'top': 0, 'left': 0, 'width': '1px', 'height': '1px', 'opacity': 0})
+                .appendTo($within);
+            let copied = false;
+            try {
+                $area[0].focus();
+                $area[0].select();
+                copied = document.execCommand('copy') === true;
+            } catch (e) {
+                copied = false;
+            }
             $area.remove();
-            done();
+            (copied ? done : failed)();
         }
 
         /* NXLog CE's configuration is a step taken once on each domain controller: a dialog with it, what
            two of its lines do and what the domain controllers keep, and a Copy button */
         function nxlog_dialog() {
             const $body = $('<div/>')
-                .append($('<p/>').text(plain("{{ lang._('NXLog Community Edition reads the Security log and sends the two events as JSON over TCP. Its configuration, as phase 0\'s lab ran it, to put in nxlog.conf on each domain controller named in Settings, then restart its service:') }}")))
-                .append($('<pre class="ui-nxlog"/>').text(nxlog_conf))
+                .append($('<p/>').text(plain("{{ lang._('NXLog Community Edition reads the Security log and sends the two events as JSON over TCP. Its configuration, to put in nxlog.conf on each domain controller named in Settings, then restart its service:') }}")));
+            const $pre = $('<pre class="ui-nxlog"/>').text(nxlog_conf);
+            const $failed = $('<p class="text-warning"/>').text(plain("{{ lang._('Not copied: the configuration is selected, press Ctrl+C to copy it.') }}")).hide();
+            $body.append($pre).append($failed)
                 .append($('<p class="text-muted"/>').text(plain("{{ lang._('integer($EventTime) / 1000000 makes NXLog CE send the time of each event as seconds since 1970, in UTC, so the firewall reads it right whatever the time zone of the domain controller; without it the time is read in the zone of the firewall. delete($Message) leaves out the long text of each event, which nothing here reads, and keeps each line well under what one datagram to the collector can carry.') }}")))
                 .append($('<p class="text-muted"/>').text(plain("{{ lang._('The domain controllers keep their audit of Kerberos Authentication Service and of Logon for success, as Windows Server does by default. TLS from the domain controllers is not taken yet: the redirect, from their addresses alone, is what lets a line in.') }}")));
             BootstrapDialog.show({
@@ -298,13 +323,22 @@
                 message: $body,
                 size: BootstrapDialog.SIZE_WIDE,
                 buttons: [{
+                    id: 'nxlogCopy',
                     label: plain("{{ lang._('Copy') }}"),
                     icon: 'fa fa-clipboard',
                     cssClass: 'btn-primary',
-                    action: function (dialog, event) {
-                        const $button = $(event && event.currentTarget ? event.currentTarget : []);
-                        copy_text(nxlog_conf, function () {
-                            $button.find('.fa').removeClass('fa-clipboard').addClass('fa-check');
+                    action: function (dialog) {
+                        const $icon = dialog.getButton('nxlogCopy').find('.fa');
+                        copy_text(nxlog_conf, $body, function () {
+                            $failed.hide();
+                            $icon.removeClass('fa-clipboard').addClass('fa-check');
+                        }, function () {
+                            /* nothing copied: the configuration selected, for the owner's own Ctrl+C */
+                            $icon.removeClass('fa-check').addClass('fa-clipboard');
+                            if (window.getSelection && $pre[0]) {
+                                window.getSelection().selectAllChildren($pre[0]);
+                            }
+                            $failed.show();
                         });
                     }
                 }, {
@@ -398,12 +432,12 @@
             add: '/api/useridentity/settings/add_user/',
             del: '/api/useridentity/settings/del_user/',
             toggle: '/api/useridentity/settings/toggle_user/',
-            options: {
+            options: Object.assign(empty_by_grid('#ui-users-empty', "{{ lang._('No table for a user yet: add one with the + button, then Apply.') }}"), {
                 formatters: {
                     table: tableCell,
                     entries: entriesCell
                 }
-            }
+            })
         });
 
         $('#grid-groups').UIBootgrid({
@@ -413,12 +447,12 @@
             add: '/api/useridentity/settings/add_group/',
             del: '/api/useridentity/settings/del_group/',
             toggle: '/api/useridentity/settings/toggle_group/',
-            options: {
+            options: Object.assign(empty_by_grid('#ui-groups-empty', "{{ lang._('No table for a group yet: add one with the + button, then Apply.') }}"), {
                 formatters: {
                     table: tableCell,
                     entries: entriesCell
                 }
-            }
+            })
         });
 
         $('#grid-sources').UIBootgrid({
@@ -510,20 +544,12 @@
         }
 
 
-        /* no rule at all, not none that a search phrase finds: the line beside the grid says so */
-        let gwPhrase = '';
+        /* no rule at all, not none that a search phrase finds: the line beside the grid says so. Not off
+           first: these are rules of Firewall: Rules, listed whether User Identity is on or off. */
         $('#grid-gateways').UIBootgrid({
             search: '/api/useridentity/service/search_gateways',
-            options: {
+            options: Object.assign(empty_by_grid('#ui-gateways-empty', "{{ lang._('No rule of Firewall: Rules sends one of these tables by a gateway yet.') }}"), {
                 selection: false,
-                requestHandler: function (request) {
-                    gwPhrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
-                    return request;
-                },
-                responseHandler: function (response) {
-                    $('#ui-gateways-empty').toggle(!gwPhrase && !(response && response.rows && response.rows.length));
-                    return response;
-                },
                 formatters: {
                     gwRule: function (column, row) {
                         return '<a href="' + row.href + '">' + (row.description || "{{ lang._('Rule') }}") + '</a>';
@@ -541,7 +567,7 @@
                         return count(row[column.id]);
                     }
                 }
-            }
+            })
         });
         /* the cards, and the grids of the tab on screen */
         $('#refreshAct').click(function () {
@@ -794,7 +820,7 @@
             </thead>
             <tbody></tbody>
         </table>
-        <div id="ui-gateways-empty" class="text-muted ui-note" style="display: none;">{{ lang._('No rule of Firewall: Rules sends one of these tables by a gateway yet.') }}</div>
+        <div id="ui-gateways-empty" class="text-muted ui-note" style="display: none;"></div>
         <div class="hidden text-muted ui-note" data-for="help_for_groups">
             {{ lang._('A rule of Firewall: Rules sends the devices of a group or a user by a gateway when their table is its source and the gateway is its Gateway: a pass rule on the interface they come in on, above the rule that passes that network to any. A connection keeps the gateway it began with. With os-xgs-npu, the connections an address has open when it joins a table are cut within a minute and start again by the rule\'s gateway; without it they keep the main route until they end. Leaving a table cuts nothing: what the rule sent by its gateway keeps it until it ends, and new connections take the main route.') }}
         </div>
