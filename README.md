@@ -582,6 +582,22 @@ On 2026-11-20, the third part, from this branch, away from an appliance - the ch
   pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the
   page kit.
 
+Found by the lab of 2026-11-29 and fixed in this branch, checked away from an appliance:
+
+- **a table a replaced rule still holds** - on the second XGS 3300 os-appcontrol's table stayed in pf with
+  its address after its removal: a gateway rule taken out a minute before still held it. pf keeps a rule
+  the filter reload replaced while a connection it made is open, and this plugin's removal and Apply
+  passed over such a table the same way. The removal, the package's `post-deinstall.sh` and Apply's
+  `tables.py flush-gone` now kill every table of the plugin's whose alias is gone, held or not: on
+  FreeBSD 15.1 a kill empties such a table at once, and pf drops it 15 to 20 seconds after the rule's
+  last connection ends. `tools/test-engine.py` 114 checks, `tools/test-install.py` 33;
+- **a rule shadowed** - on the XGS 136 the page of os-appcontrol, whose rules with a gateway are read by
+  the same `gateways.py`, said a gateway rule was in force while the default LAN rule, which pf held
+  before it, took its connections by the main route, as this plugin's lab of 2026-11-22 had seen; the
+  page now says so and links that rule ([above](#a-rules-gateway-by-user)). `tools/test-gateways.py` 61
+  checks, 10 of them new; `tools/test-page.js` 54; `tools/test-mvc.php` 43; one string new to
+  `source.json`, its Arabic in opnsense-arabic.
+
 ## Installation
 
 It is not in the OPNsense plugin repository, so there is no `pkg install os-useridentity`, and there is
