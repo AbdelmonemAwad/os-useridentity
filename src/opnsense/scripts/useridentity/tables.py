@@ -91,17 +91,22 @@ def sync(pf, want, only=None):
 
 
 def flush_gone(pf, aliases):
-    """[table] taken out of pf: the uid_ tables whose alias config.xml no longer has, that no rule uses.
-    A table outlives its alias and goes on holding its addresses (os-blocklists, 2026-10-29), and one
-    only emptied stays listed until the next boot (os-appcontrol, 2026-11-17): it is killed. One a
-    rule still uses, or whose alias is there, is left as it is."""
+    """[table] taken out of pf: the uid_ tables whose alias config.xml no longer has. A table outlives its
+    alias and goes on holding its addresses (os-blocklists, 2026-10-29), and one only emptied stays listed
+    until the next boot (os-appcontrol, 2026-11-17): it is killed. One whose alias is there is left as it is.
+
+    One a rule still holds is killed too. pf keeps a rule the filter reload replaced while a connection the
+    rule made is open, and frees it some seconds after the last one ends - and with it the tables it names
+    (os-appcontrol's table, held past its removal's 30-second wait on the second XGS 3300, 2026-11-29). A
+    kill empties such a table at once and takes it out of pfctl -s Tables, and pf drops it when it frees the
+    rule (FreeBSD 15.1, 2026-11-29)."""
     status, out = pf.run(['-v', '-s', 'Tables'])
     if status != 0:
         return []
     killed = []
     for line in out.splitlines():
         parts = line.split()
-        if len(parts) < 2 or not parts[1].startswith(settings.PREFIX) or 'r' in parts[0] or parts[1] in aliases:
+        if len(parts) < 2 or not parts[1].startswith(settings.PREFIX) or parts[1] in aliases:
             continue
         status, text = pf.run(['-t', parts[1], '-T', 'kill'])
         if status == 0:
