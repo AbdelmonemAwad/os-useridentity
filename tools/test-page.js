@@ -342,6 +342,18 @@ check('Rules with a gateway: a gateway switched off',
 check('Rules with a gateway: IPv4 and IPv6 in one rule, in force by the family of its gateway alone',
     gwf.gwState({}, { state: 'in_force', problems: ['one_family'] }).split('<br/>'),
     ['<span class="text-success">in force</span>', '<span class="text-warning">IPv4 and IPv6 in one rule: only the family of its gateway goes by the gateway; OPNsense loads the other half switched off, and that family goes on to the rules below</span>']);
+check('Rules with a gateway: shadowed - said, the earlier rule linked after it, named Rule when it has no description, '
+    + 'and nothing to link, no link',
+    [gwf.gwState({}, { state: 'in_force', problems: ['shadowed'],
+        shadowed_by: { href: '/ui/firewall/filter#d', description: 'Default allow LAN to any' } }).split('<br/>')[1],
+    gwf.gwState({}, { state: 'in_force', problems: ['shadowed'], shadowed_by: { href: '/ui/firewall/filter#d', description: '' } })
+        .split('<br/>')[1].replace(/^.*\(/, '('),
+    gwf.gwState({}, { state: 'in_force', problems: ['shadowed'], shadowed_by: null }).split('<br/>')[1]],
+    ['<span class="text-warning">an earlier rule passes these connections first, so they go its way and not by this gateway: ' +
+        'move this rule above it (<a href="/ui/firewall/filter#d">Default allow LAN to any</a>)</span>',
+    '(<a href="/ui/firewall/filter#d">Rule</a>)</span>',
+    '<span class="text-warning">an earlier rule passes these connections first, so they go its way and not by this gateway: ' +
+        'move this rule above it</span>']);
 check('Rules with a gateway: the tables, inverted and switched off',
     gwf.gwTables({}, { tables: [{ name: 'uid_grp_A', inverted: true, enabled: true }, { name: 'uid_usr_b', enabled: false }] }),
     '<code>!uid_grp_A</code> <code>uid_usr_b</code> <span class="text-muted">switched off</span>');
