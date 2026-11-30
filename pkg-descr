@@ -18,6 +18,10 @@ connection in hardware keeps it. Off by default.
 Plugin Changelog
 ================
 
+1.0.1
+
+* Phase 3: a group's or a user's devices sent by a gateway of their own
+
 1.0.0
 
 * Initial release
