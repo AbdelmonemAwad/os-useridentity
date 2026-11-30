@@ -330,7 +330,7 @@ check('Rules with a gateway: a state or a problem not known - as pf not read, an
     gwf.gwState({}, { state: 'new', problems: ['new'] }), '<span class="text-muted">pf\'s rules could not be read</span>');
 check('Rules with a gateway: each state its words',
     ['no_route', 'not_loaded', 'off', 'not_pass', 'family', 'table_off', 'older'].map((s) =>
-        gwf.gwState({}, { state: s, problems: [] }).replace(/<[^>]*>/g, '')),
+        gwf.gwState({}, { state: s, problems: [] }).split(/<[^>]*>/).join('')),
     ['loaded without its gateway: its connections take the main route',
         'not in pf: not applied yet, or its gateway is down and Firewall: Settings: Advanced skips the rules of a gateway down',
         'switched off', 'a block or reject rule: OPNsense sends nothing by a gateway on it',
