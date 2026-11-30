@@ -36,8 +36,10 @@ Who is behind an address: logons read from the Active Directory domain controlle
 >
 > **The third part, written 2026-11-20, not released:** a rule's gateway by user - the rules of
 > Firewall: Rules that send a group's or a user's table by a gateway, shown with what pf holds of each
-> and whether a connection in hardware keeps its rule's gateway. The plugin writes no rule. It has not
-> run on an appliance: what was run is under [What is tested](#what-is-tested).
+> and whether a connection in hardware keeps its rule's gateway. The plugin writes no rule. ~~It has not
+> run on an appliance:~~ It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and
+> on the second XGS 3300 again on 2026-11-30 after that lab's fixes: what was run is under
+> [What is tested](#what-is-tested).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-logon-becomes-a-table">How a logon becomes a table</a> &middot; <a href="#radius-and-the-captive-portal">RADIUS and the captive portal</a> &middot; <a href="#a-rules-gateway-by-user">A rule's gateway by user</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -238,7 +240,8 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   route (the first part's settled point 9: only joining cuts).
 - **in hardware** - where os-xgs-npu offloads a connection, its driver keeps the rule's gateway since
   os-xgs-npu #1184, measured there on the second XGS 3300 on 2026-11-17 (2.38 GB by the rule's gateway,
-  none by the main route) and not on the XGS 136. A driver before it takes a connection in hardware by
+  none by the main route), and with this plugin's rules there on 2026-11-29 ([What is
+  tested](#what-is-tested)); not on the XGS 136. A driver before it takes a connection in hardware by
   the main route, whatever its rule: the page says which is loaded. The driver's counts under the grid
   are its own: connections made with the next hop of a rule - route-to or reply-to, of any rule, not
   these rules alone - and the times one was left to the host, since the driver was loaded.
@@ -275,9 +278,12 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
 - **the page in a browser** - everything below ran on two appliances and a plain OPNsense through the
   page's own paths (its models, configd's actions, its Apply sequence); the page itself has not been
   opened in a browser yet, in either theme or language. Its script runs under node in the checks.
-- **the second part on an appliance** - RADIUS accounting and the captive portal ran in the checks
+- **the second part on an appliance** - ~~RADIUS accounting and the captive portal ran in the checks
   alone: not yet with os-freeradius and a NAS (or radclient, as phase 0's A9), nor with a portal zone
-  and a login, nor with a clash between them and a domain controller.
+  and a login, nor with a clash between them and a domain controller.~~ RADIUS accounting ran with
+  os-freeradius on 2026-11-20, and a portal zone as a source, with its clash with a domain controller,
+  on 2026-11-29 ([What is tested](#what-is-tested)). Not yet: a local user's login through the portal
+  page - the session was one the portal allowed itself - since no local test account was made.
 - **TLS from the domain controllers** - ~~phase 2.~~ Not in the plan's second part, which is RADIUS
   and the captive portal: phase 0's report offered TLS with a client certificate for each domain
   controller as an option, and no part of the plan has taken it up. Today the redirect from the named
@@ -298,9 +304,14 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   RADIUS name of another realm map nothing; with none chosen, every source's names are one: a user of
   the Local Database is in the table of a user row of the same name. OPNsense's local groups are not
   read.
-- **a rule's gateway by user, on an appliance** - not measured yet: the third part has run on no
-  appliance, and os-xgs-npu's driver that keeps a rule's gateway in hardware was measured on the second
-  XGS 3300 alone.
+- **a rule's gateway by user, in hardware on the XGS 136, and by a group in hardware** - ~~not measured
+  yet: the third part has run on no appliance, and~~ measured in hardware on the second XGS 3300 on
+  2026-11-29 by a user's table; a group's table, filled from the directory, carried a rule's connections
+  on 2026-11-22 at pf's level alone - the lab's test domain controller did not answer on 2026-11-29. On
+  the XGS 136 at pf's level alone, with the lab's own hosts on its LAN bridge, which no connection through
+  its coprocessor reaches - that needs a second test address on the lab's link to the XGS 136.
+  os-xgs-npu's driver that keeps a rule's gateway in hardware is so measured on the second XGS 3300
+  alone.
 - **the first connections of a logon** - those a device opens before its logon reaches the firewall
   (a median of 1.75 s in the first part's lab, below) take the main route: with os-xgs-npu they are cut
   at its next minute, without it they keep the main route until they end.
@@ -548,7 +559,8 @@ clash ended at the next minute; and FreeRADIUS writes the sender's address as NA
 Accounting-On that names none, which the Sources help and this README now say.
 
 Not run on an appliance: the captive portal with a server other than the directory - it needs a local test
-user made on the firewall, which waits - and the page in a browser.
+user made on the firewall, which waits - and the page in a browser. The portal as a source ran on
+2026-11-29, with a session the portal allowed itself (below).
 
 On 2026-11-20, the third part, from this branch, away from an appliance - the checks, run under Python
 3.14, PHP 8.5 and node 24:
@@ -582,6 +594,72 @@ On 2026-11-20, the third part, from this branch, away from an appliance - the ch
   pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the
   page kit.
 
+On the appliances on 2026-11-22, from this branch, with os-appcontrol's fourth part, as a user meets it -
+both plugins installed by their `install/install.sh` on a box without them, a gateway added for the lab and
+the lab's own hosts on the LAN bridge (a client, the main route's next hop and the gateway's), each box put
+back as found after it:
+
+- **the install** - `install.sh` exiting 0, `configctl useridentity gateways` giving JSON, the hardware
+  line alone - the driver of each keeping a rule's gateway - and the page compiled with its phrases - on
+  the second XGS 3300 and the XGS 136;
+- **a logon to the tables** (the second XGS 3300, the lab's Windows test domain over LDAP with StartTLS as
+  the directory, os-freeradius installed for the test and removed after) - a RADIUS Start put u1's address
+  in the user's table after 0.6 s and in the group's, from the directory, after 0.8 s;
+- **a rule by the lab's gateway** - from the group's table on the bench network (the second XGS 3300) and
+  from a user's to any on Port8 (the XGS 136): in force, the table on the source side, the interface by
+  its name, route-to on its label in pf;
+- **OPNsense's conditions** - IPv4 and IPv6 in one rule in force by its IPv4 half, said, with one IPv4
+  route-to line and none for IPv6; a block rule not a pass, without route-to; the row switched off; the
+  gateway switched off, for IPv4 and for IPv6; a floating rule listed first (the second XGS 3300); the
+  gateway's address emptied in config.xml past the model, loaded without its gateway - on both;
+- **traffic by user, at pf's level** - on the second XGS 3300, after the RADIUS Start a new connection
+  went by the gateway (208,400 bytes, none by the main route); one open before kept the main route until
+  os-xgs-npu's cut at the next minute, then went by the gateway; after the Stop the address left both
+  tables in 1.0 s, a new connection took the main route and the one on the gateway kept it past the next
+  minute, nothing cut. On the XGS 136, with a stand-in domain controller sending logons as NXLog does:
+  the same by the user's table (208,442 bytes by the gateway), and another user's logon on the address
+  taking it out of the table at once, its next connection by the main route;
+- **the page's API** - the grid in pf's order, the interfaces by their names, the states and problems as
+  configd gives them, 1 state and 400 packets after a connection (the second XGS 3300);
+- **the removal** - `uninstall.sh` exiting 0 on both, nothing of the plugin's left.
+
+Seen that day: on the XGS 136 the default LAN rule, which pf held before the lab's rule, took a mapped
+user's connections by the main route while the page said the rule in force - fixed below.
+
+On the appliances on 2026-11-29, from this branch before the fixes below, with os-appcontrol's fourth part
+and os-xgs-npu 0.2.0-alpha.1.3 as XGS: Updates installs it, as a user meets it - the installs of 2026-11-22
+removed by their own `uninstall.sh` first, each box put back as found after it, os-xgs-npu's `verify.sh` as
+at the start (10 passed, 0 failed, 1 worth a look on the second XGS 3300; 15, 0 and 1 on the XGS 136). On
+the second XGS 3300 the client was on the bench network and the far end beyond the box on the XGS 136;
+os-freeradius was not installed and the lab's test domain controller did not answer, so a stand-in domain
+controller's logons, sent as NXLog sends them, mapped u1 and the rules went by the user's table:
+
+- **a logon** - the address in u1's table within 1.1 s of the stand-in's event;
+- **the released driver, as installed** - 20 s by the rule's gateway at 929.2 Mbit/s: 2,430,921,912 bytes
+  on the gateway's link at the far end, none on the main route's; 2 flows in hardware, the driver's count
+  of connections by a rule's next hop 2 more, and the page saying it keeps the rule's gateway;
+- **the driver loaded again** - os-xgs-npu's release commit installed by its `install.sh`, then a reboot:
+  the same module, the page's hardware line with its counts, u1's mapping kept across the boot;
+- **in hardware by the user's table** - 933.2 Mbit/s, 2,440,829,268 bytes on the gateway's link and none
+  on the main route's, 2 flows in hardware; a second run, 820.5 Mbit/s, all of it on the gateway's link;
+- **a logoff** - Forget every mapping, in a RADIUS Stop's stead, took the address out of the table in
+  0.2 s; a 60 s connection kept the gateway to its end (909.1 Mbit/s, not cut), and the next one took the
+  main route (2,401,402,470 bytes on its link, 1,440 on the gateway's);
+- **a logon during a connection** - a connection on the main route was cut by os-xgs-npu at the next
+  minute, 81 s in ("uid_gw_u1: 1 new entry of 1, 6 open connections cut, 2 dropped in hardware first" in
+  the XGS log), and the next went by the gateway at 931.4 Mbit/s, all of it on the gateway's link;
+- **IPv4 and IPv6 in one rule** - in force, said, one IPv4 route-to line and none for IPv6; 926.8 Mbit/s,
+  all of it on the gateway's link;
+- **the captive portal as a source** (the second part's step 6, from this plugin's main) - a lab zone on
+  the bench network; a session the portal allowed itself mapped its address after 0.4 s, the Users tab
+  saying source portal. A domain controller's later logon of another user on the address took it at once,
+  the tab showing the clash; after the portal's Disconnect the domain's user kept it. The other way round,
+  a portal session took the address from the domain's user, the clash shown, and its Disconnect left the
+  address to no one, as a portal session's end does;
+- **the XGS 136** - the install, a rule from u1's table by the lab's gateway in force with one IPv4
+  route-to line, and the removal leaving nothing;
+- **the removal** - `uninstall.sh` exiting 0 in 7 s, nothing of the plugin's left.
+
 Found by the lab of 2026-11-29 and fixed in this branch, checked away from an appliance:
 
 - **a table a replaced rule still holds** - on the second XGS 3300 os-appcontrol's table stayed in pf with
@@ -597,6 +675,27 @@ Found by the lab of 2026-11-29 and fixed in this branch, checked away from an ap
   page now says so and links that rule ([above](#a-rules-gateway-by-user)). `tools/test-gateways.py` 61
   checks, 10 of them new; `tools/test-page.js` 54; `tools/test-mvc.php` 43; one string new to
   `source.json`, its Arabic in opnsense-arabic.
+
+On the second XGS 3300 on 2026-11-30, from this branch after those fixes, with os-appcontrol's, as a user
+meets it - the lab's own hosts on the LAN bridge as the far end, the box put back as found after it,
+`verify.sh` 10 passed, 0 failed, 1 worth a look as at the start:
+
+- **a rule shadowed** - a rule from u1's table on the LAN and one on the bench network, each below its
+  interface's broad pass rule: configd and the page's API both said each in force with the problem
+  shadowed, that rule's description and its link; moved above it, none;
+- **the removal with a table held** - two connections still held `uid_gw_u1` by a rule taken out:
+  `uninstall.sh` took 5.3 s and left no `uid_` table in `pfctl -s Tables`; the held one left pf once its
+  connections ended;
+- **the captive portal as a source** - as on 2026-11-29: mapped after 1.4 s, and the clash shown both ways.
+
+Not run for the third part: a group's table from the directory in hardware - the lab's test domain
+controller, whose VM was not started; anything by RADIUS since 2026-11-20 - os-freeradius needs OPNsense
+26.7.9_3, which the lab's appliances do not run - so the logoff of 2026-11-29 was a Forget; a connection
+in hardware through the XGS 136 by a rule's gateway - it needs a second test address on the lab's link to
+the XGS 136; the lab's real test domain on the XGS 136 - its controller sits behind the second XGS 3300;
+the fixes of 2026-11-29 on the XGS 136 - it did not answer over the lab's link after another lab's reboot
+on 2026-11-30; the install and removal on a plain OPNsense - its lab VM was not started; and the page in a
+browser (the pictures, taken with the others).
 
 ## Installation
 
