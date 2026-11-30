@@ -1,6 +1,6 @@
 # Working on this
 
-A plugin, written, not released: who is behind an address - logons read from the Active Directory domain controllers, the directory asked for each user's groups, kept as pf tables per group and per user. Its first part is the engine and the Active Directory source; RADIUS accounting and the captive portal, TLS from the domain controllers and a rule's gateway by user come later.
+A plugin, written, not released: who is behind an address - logons read from the Active Directory domain controllers, the directory asked for each user's groups, kept as pf tables per group and per user. Its first part is the engine and the Active Directory source; RADIUS accounting and the captive portal came second, a rule's gateway by user third; TLS from the domain controllers is not built.
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, and works the same way.
 

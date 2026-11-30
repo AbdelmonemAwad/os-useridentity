@@ -70,6 +70,11 @@ jobs:
       - name: RADIUS accounting and the captive portal's sessions
         run: python3 tools/test-sources.py
 
+      # The owner's rules with a gateway that name the plugin's tables: config.xml's two kinds of rules,
+      # pfctl -v -s rules as FreeBSD writes it, the os-xgs-npu drivers' counts of a rule's gateway.
+      - name: The rules with a gateway
+        run: python3 tools/test-gateways.py
+
       # The directory through a stand-in of ldap3, then through ldap3 2.9.1's own constructors and
       # filter code - the version OPNsense 26.7 installs.
       - name: The directory's questions

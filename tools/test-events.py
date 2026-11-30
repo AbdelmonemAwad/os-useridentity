@@ -268,8 +268,8 @@ SNIPPET = VOLT.split('function nxlog(data)', 1)[1].split('].join', 1)[0]
 check('the page\'s NXLog configuration: no DateFormat, which NXLog CE refuses', 'DateFormat' in SNIPPET, False)
 check('the page\'s NXLog configuration: each time made seconds since 1970, then the Message left out, then JSON',
       "'    Exec    delete($Message); $EventTime = integer($EventTime) / 1000000; to_json();'" in SNIPPET, True)
-check('the page says what the integer() line does',
-      'integer($EventTime) / 1000000' in VOLT.split('<pre id="ui-nxlog"></pre>', 1)[1], True)
+check('the page says what the integer() line does, in the dialog beside the configuration',
+      'integer($EventTime) / 1000000' in VOLT.split('function nxlog_dialog()', 1)[1].split('BootstrapDialog.show', 1)[0], True)
 os.environ['TZ'] = 'Asia/Dubai'
 time.tzset()
 # what the lab's NXLog CE 3.2 sent with that line, the domain controller four hours ahead of UTC: EventTime

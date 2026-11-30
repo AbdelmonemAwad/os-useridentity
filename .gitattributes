@@ -30,6 +30,7 @@ tools/test-aliases.php export-ignore
 tools/test-engine.py export-ignore
 tools/test-events.py export-ignore
 tools/test-firewall-hook.py export-ignore
+tools/test-gateways.py export-ignore
 tools/test-install.py export-ignore
 tools/test-ldap.py export-ignore
 tools/test-mvc.php export-ignore

@@ -261,8 +261,9 @@ check('present: the plugin\'s own, External, switched on', tables.present(aliase
 fake.listed = [('-pa----', 'uid_grp_Gone'), ('-pa-r--', 'uid_grp_Used'), ('-pa----', 'uid_grp_G_Staff'),
                ('-pa----', 'bogons'), ('-pa----', 'uid_mine')]
 fake.held.update({'uid_grp_Gone': {'192.0.2.5'}, 'uid_grp_Used': {'192.0.2.6'}})
-check('flush-gone: a table whose alias is gone killed; one a rule uses, one whose alias is there, pf\'s own left',
-      tables.flush_gone(tables.Pf(run=fake), aliases), ['uid_grp_Gone'])
+check('flush-gone: the tables whose alias is gone killed, one a rule still holds among them - a kill empties it and pf '
+      'drops it when it frees the rule; one whose alias is there, pf\'s own left',
+      tables.flush_gone(tables.Pf(run=fake), aliases), ['uid_grp_Gone', 'uid_grp_Used'])
 
 # the system log: counts, names only when asked
 changes = [('joined', '192.0.2.20', 'user1'), ('renewed', '192.0.2.20', 'user1'),

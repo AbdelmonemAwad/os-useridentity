@@ -14,7 +14,9 @@
  * that cannot be read, no source chosen); the warning about syslog-ng's source only where domain
  * controllers are named; a status that cannot be read - and the grids' formatters: each mapping's
  * source, a clash and a share; each sender's source and name, and its refusals in the words of its
- * source - a client not named, a user of another directory among them.
+ * source - a client not named, a user of another directory among them - and the line beside each empty
+ * grid that says why (off, no source chosen, nothing yet), and NXLog CE's configuration behind its
+ * button: the dialog, the firewall's address and port in it, and its Copy.
  *
  *   node tools/test-page.js
  */
@@ -63,10 +65,16 @@ class El {
         this.shown = null;
         this.handlers = {};
         this.grid = null;
+        this.parent = null;
+        this.value = '';
+        this[0] = { focus: () => undefined, select: () => undefined, el: this };
     }
 
     empty() { this.children = []; this.said = ''; return this; }
-    append(child) { this.children.push(child); return this; }
+    append(child) { this.children.push(child); if (child instanceof El) { child.parent = this; } return this; }
+    appendTo(parent) { parent.append(this); return this; }
+    remove() { if (this.parent) { this.parent.children = this.parent.children.filter((c) => c !== this); } return this; }
+    css() { return this; }
     addClass(names) {
         String(names).split(/\s+/).filter(Boolean).forEach((n) => { if (!this.classes.includes(n)) { this.classes.push(n); } });
         return this;
@@ -104,20 +112,27 @@ class El {
     show() { this.shown = true; return this; }
     hide() { this.shown = false; return this; }
     prop() { return this; }
-    val() { return ''; }
+    val(value) { if (value === undefined) { return this.value; } this.value = String(value); return this; }
     click(handler) { this.handlers.click = handler; return this; }
     on(event, handler) { this.handlers[event] = handler; return this; }
     tab() { return this; }
     UIBootgrid(options) { this.grid = options; return this; }
     bootgrid() { return this; }
     selectpicker() { return this; }
+    find(selector) { return this.children.find((c) => c.classes.includes(selector.replace(/^\./, ''))) || new El(selector); }
 }
 
-/* the page, run once with the status it is given */
-function page(status) {
+/* the page, run once with the status it is given; env: a secure page or not, and what the browser's
+   copy does - the clipboard's writeText resolving or rejecting, execCommand('copy') true or false */
+function page(status, env) {
+    env = Object.assign({ secure: true, clipboard: true, execCommand: true }, env || {});
     const found = {};
     const ready = [];
     const asked = [];
+    const dialogs = [];
+    const copied = [];
+    const selected = [];
+    const areas = [];
 
     function $(what) {
         if (typeof what === 'function') {
@@ -132,6 +147,9 @@ function page(status) {
         }
         if (typeof what === 'string' && what.startsWith('<')) {
             const made = new El(what);
+            if (what.startsWith('<textarea')) {
+                areas.push(made);
+            }
             const cls = what.match(/class="([^"]*)"/);
             return cls ? made.addClass(cls[1]) : made;
         }
@@ -159,20 +177,27 @@ function page(status) {
     };
     const sandbox = {
         $: $,
-        document: {},
-        window: { location: { hash: '' } },
+        document: { execCommand: (what) => {
+            if (what === 'copy' && env.execCommand) { copied.push(areas[areas.length - 1].value); }
+            return env.execCommand;
+        } },
+        window: { location: { hash: '' }, isSecureContext: env.secure,
+            getSelection: () => ({ selectAllChildren: (node) => { selected.push(node.el); } }),
+            navigator: { clipboard: { writeText: (text) => ({ then: (done, failed) => {
+                if (env.clipboard) { copied.push(text); done(); } else { failed(); }
+            } }) } } },
         history: { pushState: () => undefined },
         console: console,
         ajaxGet: (url, data, done) => { asked.push(url); done(status); },
         ajaxCall: (url) => { asked.push(url); },
         mapDataToFormUI: () => ({ done: (handler) => handler() }),
         saveFormToEndpoint: () => undefined,
-        BootstrapDialog: { confirm: () => undefined, TYPE_WARNING: 'warning' }
+        BootstrapDialog: { confirm: () => undefined, show: (options) => { dialogs.push(options); }, TYPE_WARNING: 'warning' }
     };
     vm.createContext(sandbox);
     vm.runInContext(script(), sandbox);
     ready.forEach((handler) => handler());
-    return { found: found, asked: asked };
+    return { found: found, asked: asked, dialogs: dialogs, copied: copied, selected: selected, areas: areas };
 }
 
 /* the cards as [state, key, value, sub] */
@@ -291,6 +316,151 @@ check('Sources: a client not named, and a user of another directory - from RADIU
         { reason: 'another directory', count: 1 }] }),
         sources.reasons({}, { kind: 'portal', reasons: [{ reason: 'another directory', count: 2 }] })],
     ['not a RADIUS client named 4 · a user of another directory 1', 'a user of another directory 2']);
+
+/* the rules with a gateway: each one's state in OPNsense's terms, the tables it names, its gateway, and
+   whether a connection in hardware keeps the gateway of its rule */
+const gw = run.found['#grid-gateways'].grid;
+check('Rules with a gateway: their own search', gw.search, '/api/useridentity/service/search_gateways');
+const gwf = gw.options.formatters;
+check('Rules with a gateway: in force, and a table on the wrong side said beside it',
+    gwf.gwState({}, { state: 'in_force', problems: ['side'] }),
+    '<span class="text-success">in force</span><br/><span class="text-warning">the table holds devices and is the ' +
+    'destination: there it matches connections to them, not from them</span>');
+check('Rules with a gateway: a state or a problem not known - as pf not read, and left out',
+    gwf.gwState({}, { state: 'new', problems: ['new'] }), '<span class="text-muted">pf\'s rules could not be read</span>');
+check('Rules with a gateway: each state its words',
+    ['no_route', 'not_loaded', 'off', 'not_pass', 'family', 'table_off', 'older'].map((s) =>
+        gwf.gwState({}, { state: s, problems: [] }).split(/<[^>]*>/).join('')),
+    ['loaded without its gateway: its connections take the main route',
+        'not in pf: not applied yet, or its gateway is down and Firewall: Settings: Advanced skips the rules of a gateway down',
+        'switched off', 'a block or reject rule: OPNsense sends nothing by a gateway on it',
+        'a gateway of the other family: OPNsense loads the rule switched off', 'the table it names is switched off',
+        'an older rule, not checked against pf: the migration page moves it to Firewall: Rules']);
+check('Rules with a gateway: a gateway switched off',
+    gwf.gwState({}, { state: 'no_route', problems: ['gateway_off'] }).split('<br/>')[1],
+    '<span class="text-warning">its gateway is switched off in System: Gateways</span>');
+check('Rules with a gateway: IPv4 and IPv6 in one rule, in force by the family of its gateway alone',
+    gwf.gwState({}, { state: 'in_force', problems: ['one_family'] }).split('<br/>'),
+    ['<span class="text-success">in force</span>', '<span class="text-warning">IPv4 and IPv6 in one rule: only the family of its gateway goes by the gateway; OPNsense loads the other half switched off, and that family goes on to the rules below</span>']);
+check('Rules with a gateway: shadowed - said, the earlier rule linked after it, named Rule when it has no description, '
+    + 'and nothing to link, no link',
+    [gwf.gwState({}, { state: 'in_force', problems: ['shadowed'],
+        shadowed_by: { href: '/ui/firewall/filter#d', description: 'Default allow LAN to any' } }).split('<br/>')[1],
+    gwf.gwState({}, { state: 'in_force', problems: ['shadowed'], shadowed_by: { href: '/ui/firewall/filter#d', description: '' } })
+        .split('<br/>')[1].replace(/^.*\(/, '('),
+    gwf.gwState({}, { state: 'in_force', problems: ['shadowed'], shadowed_by: null }).split('<br/>')[1]],
+    ['<span class="text-warning">an earlier rule passes these connections first, so they go its way and not by this gateway: ' +
+        'move this rule above it (<a href="/ui/firewall/filter#d">Default allow LAN to any</a>)</span>',
+    '(<a href="/ui/firewall/filter#d">Rule</a>)</span>',
+    '<span class="text-warning">an earlier rule passes these connections first, so they go its way and not by this gateway: ' +
+        'move this rule above it</span>']);
+check('Rules with a gateway: the tables, inverted and switched off',
+    gwf.gwTables({}, { tables: [{ name: 'uid_grp_A', inverted: true, enabled: true }, { name: 'uid_usr_b', enabled: false }] }),
+    '<code>!uid_grp_A</code> <code>uid_usr_b</code> <span class="text-muted">switched off</span>');
+check('Rules with a gateway: the rule linked to its own page, named Rule when it has no description',
+    [gwf.gwRule({}, { href: '/ui/firewall/filter#x', description: 'Staff by WAN2' }),
+        gwf.gwRule({}, { href: '/ui/firewall/migration', description: '' })],
+    ['<a href="/ui/firewall/filter#x">Staff by WAN2</a>', '<a href="/ui/firewall/migration">Rule</a>']);
+check('Rules with a gateway: a group said',
+    [gwf.gwGateway({}, { gateway: 'WAN2_GW', gateway_kind: '' }), gwf.gwGateway({}, { gateway: 'MULTI', gateway_kind: 'group' })],
+    ['WAN2_GW', 'MULTI <span class="text-muted">Group</span>']);
+check('Rules with a gateway: the connections, none read', [gwf.gwNumber({ id: 'states' }, { states: 1234 }),
+    gwf.gwNumber({ id: 'states' }, { states: null })], [(1234).toLocaleString(), '-']);
+check('no os-xgs-npu driver: no hardware line', run.found['#ui-gw-hw'].shown, false);
+run = page(status({ hardware: { driver: 'octep', follows: true, rt: 5, kept: 0 } }));
+check('a driver that keeps the gateway of a rule in hardware: said, with its counts',
+    [run.found['#ui-gw-hw'].shown, run.found['#ui-gw-hw'].said, run.found['#ui-gw-hw'].classes.includes('text-warning')],
+    [true, 'In hardware a connection keeps the gateway of its rule: 5 connections made with the next hop of a rule (route-to or reply-to, any rule) since the driver was loaded · 0 times one was left to the host',
+        false]);
+check('the gateways asked', run.asked.includes('/api/useridentity/service/gateways'), true);
+run = page(status({ hardware: { driver: 'npuep', follows: false } }));
+check('a driver that does not: warned', [run.found['#ui-gw-hw'].shown, run.found['#ui-gw-hw'].classes.includes('text-warning'),
+    run.found['#ui-gw-hw'].said], [true, true,
+    'The driver loaded takes a connection in hardware by the main route, whatever the gateway of its rule: these rules need an os-xgs-npu whose driver keeps the gateway of a rule in hardware (#1184).']);
+
+/* an empty grid says why: off, or no source chosen, before what each grid lacks */
+function empties(run) {
+    return ['#ui-map-empty', '#ui-sources-empty'].map((id) =>
+        run.found[id] && run.found[id].shown ? run.found[id].said : null);
+}
+run = page(status({ tables: BASE.tables.concat([{ kind: 'user', enabled: true, alias: 'uid_usr_user1', present: true, entries: 1 }]) }));
+check('rows everywhere: no empty line', empties(run), [null, null]);
+run = page(status({ enabled: false, counts: {}, sources: [], tables: [] }));
+check('off: the map and the sources say so', empties(run),
+    ['User Identity is off: turn it on in Settings.', 'User Identity is off: turn it on in Settings.']);
+run = page(status({ counts: {}, sources: [], radius: { on: false }, portal: { on: false } }));
+check('on, no source chosen: said where the map and the sources are empty', empties(run).slice(0, 2),
+    ['No source is chosen: name the domain controllers, or turn on RADIUS accounting or the captive portal, in Settings.',
+        'No source is chosen: name the domain controllers, or turn on RADIUS accounting or the captive portal, in Settings.']);
+run = page(status({ counts: { users: 0, addresses: 0 }, sources: [], radius: { on: true, found: false, clients: 1 },
+    portal: { on: false } }));
+check('on, a source chosen, nothing yet: each grid its own line', empties(run).slice(0, 2),
+    ['No address is mapped yet: an address is mapped when a source next sees its user log on.',
+        'Nothing heard yet: no source has sent anything since the collector started.']);
+
+/* the grids the status call does not decide - the tables the page edits, the rules with a gateway - from
+   each grid's own answer, every time it loads: none at all said; none a search finds, rows, or a call that
+   failed, not; and gone after a first row is added, back after the last is deleted */
+function by_grid(grid, line) {
+    const options = run.found[grid].grid.options;
+    const shown = [];
+    [['', { rows: [], total: 0 }], ['staff', { rows: [], total: 0 }], ['', { rows: [{ uuid: 'a' }], total: 1 }],
+        ['', { rows: [], total: 0 }], ['', { error: 'failed' }]].forEach((step) => {
+        options.requestHandler({ searchPhrase: step[0] });
+        options.responseHandler(step[1]);
+        shown.push(run.found[line].shown ? run.found[line].said : null);
+    });
+    return shown;
+}
+check('the status call no longer decides the tables\' lines', page(status({ tables: [] })).found['#ui-users-empty'], undefined);
+check('A table for a user: from the grid itself - none, a search, a row added, the last deleted, a failed call',
+    by_grid('#grid-users', '#ui-users-empty'),
+    ['No table for a user yet: add one with the + button, then Apply.', null, null,
+        'No table for a user yet: add one with the + button, then Apply.', null]);
+check('A table for a group: the same', by_grid('#grid-groups', '#ui-groups-empty'),
+    ['No table for a group yet: add one with the + button, then Apply.', null, null,
+        'No table for a group yet: add one with the + button, then Apply.', null]);
+check('Rules with a gateway: the same', by_grid('#grid-gateways', '#ui-gateways-empty'),
+    ['No rule of Firewall: Rules sends one of these tables by a gateway yet.', null, null,
+        'No rule of Firewall: Rules sends one of these tables by a gateway yet.', null]);
+
+/* NXLog CE's configuration: behind its button, in a dialog, with the firewall's address and port, and copied */
+run = page(status({ port: 5514 }));
+check('NXLog CE: no dialog until the button', run.dialogs.length, 0);
+run.found['#nxlogAct'].handlers.click();
+const dialog = run.dialogs[0];
+const pre = dialog.message.children.find((c) => c.classes.includes('ui-nxlog'));
+check('NXLog CE: the dialog, its title, its two buttons', [dialog.title, dialog.buttons.map((b) => b.label)],
+    ['NXLog CE on each domain controller', ['Copy', 'Close']]);
+check('NXLog CE: the configuration to the first interface\'s address and the port',
+    [pre.said.includes('    Host    192.0.2.1'), pre.said.includes('    Port    5514'), pre.said.includes('DateFormat')],
+    [true, true, false]);
+/* Copy pressed: the button's icon, the warning under the configuration, and what was selected */
+function copy(env) {
+    const r = page(status({ port: 5514 }), env);
+    r.found['#nxlogAct'].handlers.click();
+    const d = r.dialogs[0];
+    const icon = new El('<span class="fa fa-clipboard">').addClass('fa fa-clipboard');
+    const button = new El('<button>').append(icon);
+    const before = r.areas.length;
+    d.buttons[0].action({ getButton: (id) => (id === d.buttons[0].id ? button : new El('none')) });
+    const body = d.message;
+    const failed = body.children.find((c) => c.classes.includes('text-warning'));
+    const conf = body.children.find((c) => c.classes.includes('ui-nxlog'));
+    return { copied: r.copied.map((t) => t === conf.said), check: icon.classes.includes('fa-check'), failed: failed.shown,
+        selected: r.selected.map((n) => n === conf), areas: r.areas.slice(before).map((a) => [a.parent === body, body.children.includes(a)]) };
+}
+check('NXLog CE: no warning until Copy fails',
+    dialog.message.children.find((c) => c.classes.includes('text-warning')).shown, false);
+check('NXLog CE: Copy on a secure page - on the clipboard, a check mark', copy({}),
+    { copied: [true], check: true, failed: false, selected: [], areas: [] });
+check('NXLog CE: Copy the browser refuses - no check mark, the configuration selected, Ctrl+C said',
+    copy({ clipboard: false }), { copied: [], check: false, failed: true, selected: [true], areas: [] });
+check('NXLog CE: Copy over plain HTTP - a textarea inside the dialog, copied, taken out again',
+    copy({ secure: false }), { copied: [true], check: true, failed: false, selected: [], areas: [[true, false]] });
+check('NXLog CE: Copy over plain HTTP that copies nothing - no check mark, selected, said',
+    copy({ secure: false, execCommand: false }),
+    { copied: [], check: false, failed: true, selected: [true], areas: [[true, false]] });
 
 console.log(failures ? failures + ' of ' + checks + ' checks failed' : checks + ' checks passed');
 process.exit(failures ? 1 : 0);

@@ -15,7 +15,7 @@
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>The IPv4 addresses of the domain controllers that send their logon events, with NXLog CE (Sources shows its configuration). Only these are let in: pf redirects their port to syslog-ng on 127.0.0.1, and a line from any other address is never read.</help>
+        <help>The IPv4 addresses of the domain controllers that send their logon events, with NXLog CE (NXLog configuration on Sources gives its configuration). Only these are let in: pf redirects their port to syslog-ng on 127.0.0.1, and a line from any other address is never read.</help>
     </field>
     <field>
         <id>useridentity.general.interfaces</id>

@@ -312,8 +312,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check('uninstall.sh: then configd, the filter and cron, without the hook',
           [c for c in calls if c.startswith(('service', 'configctl filter', 'configctl cron'))],
           ['service configd restart', 'configctl filter reload skip_alias hook=no', 'configctl cron restart hook=no'])
-    check('uninstall.sh: the table of an alias gone taken out of pf; one a rule uses, one whose alias is there, pf\'s own left',
-          box.called('pfctl -t'), ['pfctl -t uid_grp_Gone -T kill'])
+    check('uninstall.sh: the tables of aliases gone taken out of pf, one a rule still holds among them - a kill empties it '
+          'and pf drops it when it frees the rule; one whose alias is there, pf\'s own left',
+          box.called('pfctl -t'), ['pfctl -t uid_grp_Gone -T kill', 'pfctl -t uid_grp_Used -T kill'])
     check('uninstall.sh: said', (rc, out.strip().splitlines()[-1]), (0, 'User Identity removed; its settings stay in config.xml'))
     box.forget()
     rc, out = box.run('install/uninstall.sh')
@@ -367,10 +368,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-deinstall.sh: nothing of the plugin left - the menu file, Python\'s caches (the sources\' too), the '
           'state, the pidfile',
           box.plugin_files(), [])
-    check('post-deinstall.sh: configd, the filter and cron, the tables of aliases gone taken out of pf',
+    check('post-deinstall.sh: configd, the filter and cron, the tables of aliases gone taken out of pf, one a rule still '
+          'holds among them',
           box.called('service') + box.called('configctl') + box.called('pfctl -t'),
           ['service configd restart', 'configctl filter reload skip_alias hook=no', 'configctl cron restart hook=no',
-           'pfctl -t uid_grp_Gone -T kill', 'pfctl -t uid_grp_Staff -T kill'])
+           'pfctl -t uid_grp_Gone -T kill', 'pfctl -t uid_grp_Used -T kill', 'pfctl -t uid_grp_Staff -T kill'])
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)
