@@ -38,7 +38,7 @@ Who is behind an address: logons read from the Active Directory domain controlle
 > Firewall: Rules that send a group's or a user's table by a gateway, shown with what pf holds of each
 > and whether a connection in hardware keeps its rule's gateway. The plugin writes no rule. ~~It has not
 > run on an appliance:~~ It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and
-> on the second XGS 3300 again on 2026-11-30 after that lab's fixes: what was run is under
+> on both again on 2026-11-30 after that lab's fixes: what was run is under
 > [What is tested](#what-is-tested).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-logon-becomes-a-table">How a logon becomes a table</a> &middot; <a href="#radius-and-the-captive-portal">RADIUS and the captive portal</a> &middot; <a href="#a-rules-gateway-by-user">A rule's gateway by user</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
@@ -688,13 +688,32 @@ meets it - the lab's own hosts on the LAN bridge as the far end, the box put bac
   connections ended;
 - **the captive portal as a source** - as on 2026-11-29: mapped after 1.4 s, and the clash shown both ways.
 
+On the XGS 136 on 2026-11-30, from this branch after those fixes, with os-appcontrol's, as a user meets
+it - the installs found on the box removed by their own `uninstall.sh` first (4 s each, nothing left), the
+lab's own hosts on the LAN bridge and a stand-in domain controller sending logons as NXLog does, the box put
+back as found after it, `verify.sh` 15 passed, 0 failed, 1 worth a look as at the start; run twice the same
+day, the second time after a fix to the lab's own steps, with the same results:
+
+- **the install** - `install.sh` exiting 0 in 5 s, the page compiled with its phrases, a rule from u1's
+  table by the lab's gateway in force with one IPv4 route-to line;
+- **a logon** - the address in `uid_gw_u1` 1.9 s after the stand-in's event (both times);
+- **a rule shadowed** - the rule from u1's table, with one of os-appcontrol's, below the default LAN rule:
+  configd and the page's API both said it in force with the problem shadowed, that rule's description and
+  its link, and a new connection from u1's address went by the main route (208,400 bytes, none by the
+  gateway) under the default rule's label. Above it, none said, and a new connection went by the gateway
+  under the rule's own label (208,400 bytes). At the default rule's own sequence pf held this rule before
+  it: the page said it in force with no problem, and the connection went by the gateway;
+- **the removal with a table held** - two connections still held `uid_gw_u1` by a rule taken out:
+  `uninstall.sh` took 4.4 s (5.2 s) and left no `uid_` table in `pfctl -s Tables`; the held one left pf
+  within 90 s, once its connections ended.
+
 Not run for the third part: a group's table from the directory in hardware - the lab's test domain
 controller, whose VM was not started; anything by RADIUS since 2026-11-20 - os-freeradius needs OPNsense
 26.7.9_3, which the lab's appliances do not run - so the logoff of 2026-11-29 was a Forget; a connection
 in hardware through the XGS 136 by a rule's gateway - it needs a second test address on the lab's link to
 the XGS 136; the lab's real test domain on the XGS 136 - its controller sits behind the second XGS 3300;
-the fixes of 2026-11-29 on the XGS 136 - it did not answer over the lab's link after another lab's reboot
-on 2026-11-30; the install and removal on a plain OPNsense - its lab VM was not started; and the page in a
+~~the fixes of 2026-11-29 on the XGS 136 - it did not answer over the lab's link after another lab's reboot
+on 2026-11-30;~~ the install and removal on a plain OPNsense - its lab VM was not started; and the page in a
 browser (the pictures, taken with the others).
 
 ## Installation
