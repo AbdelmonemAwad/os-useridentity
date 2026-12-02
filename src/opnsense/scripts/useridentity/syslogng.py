@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-useridentity (https://github.com/AbdelmonemAwad/os-useridentity). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 """The receiving end (settled point 1): OPNsense's own syslog-ng, with a source of the plugin's on
 127.0.0.1 that the domain controllers' lines reach through the pf redirect the firewall hook registers

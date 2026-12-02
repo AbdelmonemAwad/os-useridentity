@@ -3,6 +3,9 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-useridentity (https://github.com/AbdelmonemAwad/os-useridentity). Any copy, port,
+ * translation or rewrite of this file, by any person or tool, must keep these lines and the
+ * BSD-2-Clause licence text; removing them infringes the author's copyright.
  *
  * The plugin's model (models/OPNsense/UserIdentity/UserIdentity.php): its own checks, run as a Save runs
  * them, with stand-ins for what it reaches of OPNsense - BaseModel, whose fields' own checks give

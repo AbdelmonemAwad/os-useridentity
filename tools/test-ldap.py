@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-useridentity (https://github.com/AbdelmonemAwad/os-useridentity). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 """ldap_groups.py against a stand-in of ldap3 that answers as the lab's domain controller did (phase
 0's A3) - and, where ldap3 itself is installed (checks.yml installs 2.9.1, OPNsense 26.7's), against
 its own constructors: what is asked, how, and what is made of the answers.
