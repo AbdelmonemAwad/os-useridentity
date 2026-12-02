@@ -18,6 +18,13 @@ connection in hardware keeps it. Off by default.
 Plugin Changelog
 ================
 
+1.0.2
+
+* Source headers put right and checked, each release saved at Software
+  Heritage, and where the scripts come from in their usage
+* Official source and credit: a notice in the README, the full text in
+  NOTICE, and the origin lines in each source file's header
+
 1.0.1
 
 * Phase 3: a group's or a user's devices sent by a gateway of their own
