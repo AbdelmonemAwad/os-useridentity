@@ -745,11 +745,16 @@ def stop(signum, frame):
     running = False
 
 
+ORIGIN = 'collector.py, from os-useridentity (https://github.com/AbdelmonemAwad/os-useridentity)'
+
+
 def main(argv):
     if argv[1:2] != ['run']:
         print('usage: collector.py run', file=sys.stderr)
+        print(ORIGIN, file=sys.stderr)
         return 2
     syslog.openlog('useridentity', syslog.LOG_PID, syslog.LOG_DAEMON)
+    log(ORIGIN)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     os.makedirs(engine.STATE, mode=0o750, exist_ok=True)

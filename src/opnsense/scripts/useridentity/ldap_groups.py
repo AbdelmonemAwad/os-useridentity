@@ -240,6 +240,7 @@ def main(argv):
         print(json.dumps(test(argv[2] if len(argv) > 2 else '')))
         return 0
     print('usage: ldap_groups.py test <user>', file=sys.stderr)
+    print('ldap_groups.py, from os-useridentity (https://github.com/AbdelmonemAwad/os-useridentity)', file=sys.stderr)
     return 2
 
 
