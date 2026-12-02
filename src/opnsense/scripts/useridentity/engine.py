@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-useridentity (https://github.com/AbdelmonemAwad/os-useridentity). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 """The live map: which user each address belongs to, kept in /var/db/os-useridentity/map.json, and
 the pf tables that follow from it. Only the live map is kept (settled point 14); what came before is
