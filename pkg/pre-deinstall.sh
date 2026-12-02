@@ -1,5 +1,6 @@
 #!/bin/sh
-# Copyright (C) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
 #
 # Run by pkg(8) before the files of os-useridentity are removed. The rc script that stops the collector
 # and the scripts that forget the map and take the aliases out are packaged files: by post-deinstall

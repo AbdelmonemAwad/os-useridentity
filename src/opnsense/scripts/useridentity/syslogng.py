@@ -195,6 +195,7 @@ def main(argv):
         print(json.dumps(engine.read_json(STATUS, {})))
         return 0
     print('usage: syslogng.py apply|status', file=sys.stderr)
+    print('syslogng.py, from os-useridentity (https://github.com/AbdelmonemAwad/os-useridentity)', file=sys.stderr)
     return 2
 
 

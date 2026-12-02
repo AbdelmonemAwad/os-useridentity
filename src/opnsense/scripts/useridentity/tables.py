@@ -122,6 +122,7 @@ def main(argv):
         print(json.dumps({'killed': flush_gone(pf, settings.aliases()), 'errors': pf.errors}))
         return 0
     print('usage: tables.py flush-gone', file=sys.stderr)
+    print('tables.py, from os-useridentity (https://github.com/AbdelmonemAwad/os-useridentity)', file=sys.stderr)
     return 2
 
 
