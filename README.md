@@ -15,7 +15,7 @@
 > install only this project's signed releases. Full notice: [npuforge.org/notice](https://npuforge.org/notice/).
 
 <p align="center">
-  <img alt="status: written, not released" src="https://img.shields.io/badge/status-written%2C%20not%20released-lightgrey.svg?style=flat-square">
+  <a href="https://github.com/AbdelmonemAwad/os-useridentity/releases/latest"><img alt="the newest release" src="https://img.shields.io/github/v/release/AbdelmonemAwad/os-useridentity?sort=semver&amp;style=flat-square&amp;label=release&amp;color=8250df"></a>
   <a href="https://github.com/AbdelmonemAwad/os-useridentity/actions/workflows/checks.yml"><img alt="checks on main" src="https://img.shields.io/github/actions/workflow/status/AbdelmonemAwad/os-useridentity/checks.yml?branch=main&amp;style=flat-square&amp;label=checks"></a>
   <a href="LICENSE"><img alt="licence: BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-blue.svg?style=flat-square"></a>
   <a href="#what-is-tested"><img alt="OPNsense 26.7" src="https://img.shields.io/badge/OPNsense-26.7-d94f00.svg?style=flat-square"></a>
@@ -31,20 +31,20 @@ Who is behind an address: logons read from the Active Directory domain controlle
 > User Identity as a plugin of its own. No code has been written or moved into it, and there is no
 > release.~~
 >
-> **Written, not released (2026-11-18).** The first part is here: the engine and the Active Directory
+> ~~**Written, not released (2026-11-18).**~~ **1.0.0, the first release (2026-11-20).** The first part is here: the engine and the Active Directory
 > source - each address mapped to its user from the domain controllers' logon events, the user's groups
 > asked of the directory, a table for each group chosen and each user named. Off by default. ~~It has
 > not run on an appliance yet.~~ It ran on the second XGS 3300, the XGS 136 and a plain OPNsense on
 > 2026-11-18: what was run is under [What is tested](#what-is-tested).
 >
-> **The second part, written 2026-11-19 and corrected after its review ~~on 2026-11-20~~ the same day, not released:**
+> **The second part, written 2026-11-19 and corrected after its review ~~on 2026-11-20~~ the same day, ~~not released~~ released in 1.0.0 (2026-11-20):**
 > RADIUS accounting - of the RADIUS clients Settings names - and the captive portal's sessions as
 > sources beside the domain controllers - each off until Settings turns it on - the latest logon
 > winning an address whichever source it came from, and the page showing two sources that clash over
 > one. ~~It has not run on an appliance.~~ It ran on the second XGS 3300 and the XGS 136 the same day,
 > after its review: what was run is under [What is tested](#what-is-tested).
 >
-> **The third part, written 2026-11-20, not released:** a rule's gateway by user - the rules of
+> **The third part, written 2026-11-20, ~~not released~~ released in 1.0.1 (2026-11-30):** a rule's gateway by user - the rules of
 > Firewall: Rules that send a group's or a user's table by a gateway, shown with what pf holds of each
 > and whether a connection in hardware keeps its rule's gateway. The plugin writes no rule. ~~It has not
 > run on an appliance:~~ It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and
@@ -728,8 +728,9 @@ browser (the pictures, taken with the others).
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-useridentity`, and there is
-no release yet.
+It is not in the OPNsense plugin repository, so there is no `pkg install os-useridentity`. ~~There is
+no release yet.~~ Its releases, each with its package, are under
+[Releases](https://github.com/AbdelmonemAwad/os-useridentity/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
 
@@ -754,7 +755,7 @@ Firewall: Aliases and XGS: Settings' cut list (switched off instead where a rule
 names one), takes syslog-ng's source away, removes its files and its state, and takes the tables of the
 aliases gone out of pf. The settings stay in config.xml.
 
-**From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
+**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
 
 ## Updates
