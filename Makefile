@@ -6,7 +6,7 @@
 # BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 PLUGIN_NAME=		useridentity
-PLUGIN_VERSION=		1.0.1
+PLUGIN_VERSION=		1.0.2
 PLUGIN_COMMENT=		Firewall aliases by user and group, from logons, RADIUS and the portal
 PLUGIN_MAINTAINER=	eg2@live.com
 
