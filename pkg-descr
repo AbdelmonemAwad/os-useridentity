@@ -18,6 +18,12 @@ connection in hardware keeps it. Off by default.
 Plugin Changelog
 ================
 
+1.0.2
+
+* Every source file names where it comes from and carries the project's
+  notice, the scripts say so in their usage, and collector.py writes it
+  to the system log once at each start; nothing else changes
+
 1.0.1
 
 * Phase 3: a group's or a user's devices sent by a gateway of their own
