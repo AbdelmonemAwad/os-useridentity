@@ -30,29 +30,29 @@
 
 Who is behind an address: logons read from the Active Directory domain controllers, RADIUS accounting from os-freeradius and the captive portal's sessions, with the directory asked for each user's groups, kept as pf tables per group and per user, for rules, traffic priority and web policies.
 
-> ~~**Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
-> User Identity as a plugin of its own. No code has been written or moved into it, and there is no
-> release.~~
+> **1.0.2, the newest release (2026-12-20).** Its three parts, each off by default:
 >
-> ~~**Written, not released (2026-11-18).**~~ **1.0.0, the first release (2026-11-20).** The first part is here: the engine and the Active Directory
-> source - each address mapped to its user from the domain controllers' logon events, the user's groups
-> asked of the directory, a table for each group chosen and each user named. Off by default. ~~It has
-> not run on an appliance yet.~~ It ran on the second XGS 3300, the XGS 136 and a plain OPNsense on
-> 2026-11-18: what was run is under [What is tested](#what-is-tested).
+> **The first part, released in 1.0.0 (2026-11-20):** the engine and the Active Directory source -
+> each address mapped to its user from the domain controllers' logon events, the user's groups asked
+> of the directory, a table for each group chosen and each user named. It ran on the second XGS 3300,
+> the XGS 136 and a plain OPNsense on 2026-11-18: what was run is under [What is tested](#what-is-tested).
 >
-> **The second part, written 2026-11-19 and corrected after its review ~~on 2026-11-20~~ the same day, ~~not released~~ released in 1.0.0 (2026-11-20):**
-> RADIUS accounting - of the RADIUS clients Settings names - and the captive portal's sessions as
-> sources beside the domain controllers - each off until Settings turns it on - the latest logon
-> winning an address whichever source it came from, and the page showing two sources that clash over
-> one. ~~It has not run on an appliance.~~ It ran on the second XGS 3300 and the XGS 136 the same day,
-> after its review: what was run is under [What is tested](#what-is-tested).
+> **The second part, written 2026-11-19 and corrected after its review the same day, released in 1.0.0
+> (2026-11-20):** RADIUS accounting - of the RADIUS clients Settings names - and the captive portal's
+> sessions as sources beside the domain controllers - each off until Settings turns it on - the latest
+> logon winning an address whichever source it came from, and the page showing two sources that clash
+> over one. It ran on the second XGS 3300 and the XGS 136 the same day, after its review: what was run
+> is under [What is tested](#what-is-tested).
 >
-> **The third part, written 2026-11-20, ~~not released~~ released in 1.0.1 (2026-11-30):** a rule's gateway by user - the rules of
-> Firewall: Rules that send a group's or a user's table by a gateway, shown with what pf holds of each
-> and whether a connection in hardware keeps its rule's gateway. The plugin writes no rule. ~~It has not
-> run on an appliance:~~ It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and
-> on both again on 2026-11-30 after that lab's fixes: what was run is under
-> [What is tested](#what-is-tested).
+> **The third part, written 2026-11-20, released in 1.0.1 (2026-11-30):** a rule's gateway by user -
+> the rules of Firewall: Rules that send a group's or a user's table by a gateway, shown with what pf
+> holds of each and whether a connection in hardware keeps its rule's gateway. The plugin writes no
+> rule. It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and on both again
+> on 2026-11-30 after that lab's fixes: what was run is under [What is tested](#what-is-tested).
+>
+> **1.0.2 (2026-12-20):** every source file names where it comes from and carries the project's
+> notice, the scripts say so in their usage, and `collector.py` writes it to the system log once at
+> each start; nothing else changes ([its notes](https://github.com/AbdelmonemAwad/os-useridentity/releases/tag/v1.0.2)).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-logon-becomes-a-table">How a logon becomes a table</a> &middot; <a href="#radius-and-the-captive-portal">RADIUS and the captive portal</a> &middot; <a href="#a-rules-gateway-by-user">A rule's gateway by user</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -291,17 +291,14 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
 - **the page in a browser** - everything below ran on two appliances and a plain OPNsense through the
   page's own paths (its models, configd's actions, its Apply sequence); the page itself has not been
   opened in a browser yet, in either theme or language. Its script runs under node in the checks.
-- **the second part on an appliance** - ~~RADIUS accounting and the captive portal ran in the checks
-  alone: not yet with os-freeradius and a NAS (or radclient, as phase 0's A9), nor with a portal zone
-  and a login, nor with a clash between them and a domain controller.~~ RADIUS accounting ran with
-  os-freeradius on 2026-11-20, and a portal zone as a source, with its clash with a domain controller,
-  on 2026-11-29 ([What is tested](#what-is-tested)). Not yet: a local user's login through the portal
-  page - the session was one the portal allowed itself - since no local test account was made.
-- **TLS from the domain controllers** - ~~phase 2.~~ Not in the plan's second part, which is RADIUS
-  and the captive portal: phase 0's report offered TLS with a client certificate for each domain
-  controller as an option, and no part of the plan has taken it up. Today the redirect from the named
-  addresses is the gate; a machine on a domain controller's own segment that spoofs its address could
-  still send a line.
+- **a local user's login through the portal page** - RADIUS accounting ran with os-freeradius on
+  2026-11-20, and a portal zone as a source, with its clash with a domain controller, on 2026-11-29
+  ([What is tested](#what-is-tested)); that portal session was one the portal allowed itself, since no
+  local test account was made.
+- **TLS from the domain controllers** - phase 0's report offered TLS with a client certificate for each
+  domain controller as an option, and no part of the plan has taken it up. Today the redirect from the
+  named addresses is the gate; a machine on a domain controller's own segment that spoofs its address
+  could still send a line.
 - **another RADIUS server read directly** - only os-freeradius's accounting, on the firewall: another
   server is read when it forwards its accounting to os-freeradius as one of its clients. Nothing of the
   plugin's listens for RADIUS.
@@ -317,12 +314,12 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   RADIUS name of another realm map nothing; with none chosen, every source's names are one: a user of
   the Local Database is in the table of a user row of the same name. OPNsense's local groups are not
   read.
-- **a rule's gateway by user, in hardware on the XGS 136, and by a group in hardware** - ~~not measured
-  yet: the third part has run on no appliance, and~~ measured in hardware on the second XGS 3300 on
-  2026-11-29 by a user's table; a group's table, filled from the directory, carried a rule's connections
-  on 2026-11-22 at pf's level alone - the lab's test domain controller did not answer on 2026-11-29. On
-  the XGS 136 at pf's level alone, with the lab's own hosts on its LAN bridge, which no connection through
-  its coprocessor reaches - that needs a second test address on the lab's link to the XGS 136.
+- **a rule's gateway by user, in hardware on the XGS 136, and by a group in hardware** - measured in
+  hardware on the second XGS 3300 on 2026-11-29 by a user's table; a group's table, filled from the
+  directory, carried a rule's connections on 2026-11-22 at pf's level alone - the lab's test domain
+  controller did not answer on 2026-11-29. On the XGS 136 at pf's level alone, with the lab's own hosts
+  on its LAN bridge, which no connection through its coprocessor reaches - that needs a second test
+  address on the lab's link to the XGS 136.
   os-xgs-npu's driver that keeps a rule's gateway in hardware is so measured on the second XGS 3300
   alone.
 - **the first connections of a logon** - those a device opens before its logon reaches the firewall
@@ -337,7 +334,7 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
 
 ## What is tested
 
-On 2026-11-18, from this branch, away from an appliance - the checks, run under Python 3.14 and PHP 8.5:
+On 2026-11-18, from the first part's branch ([#1](https://github.com/AbdelmonemAwad/os-useridentity/pull/1)), away from an appliance - the checks, run under Python 3.14 and PHP 8.5:
 
 - **the domain controllers' lines** - `tools/test-events.py`, 103 checks: the 25 lines of phase 0's lab
   (A2, A6, A4) in `tools/fixtures/lab-events.txt`, every address made a documentation one, every name an
@@ -453,15 +450,16 @@ joined to it, NXLog CE 3.2.2329 on the domain controller. The photographs are in
   source, the redirect, the aliases and the tables as the map held them; NXLog CE connected again by
   itself 3 s after the collector, nothing it kept late enough to be stale (`boot`).
 
-Found by the lab and fixed in this branch: the configuration the page gave NXLog CE did not start it, CE
-having no `DateFormat` (bbe3feb); after Forget all a group's table was emptied at each minute while its
-user stayed mapped (58f99c9); a group's table was written up to a second after the directory's answer
-(1a43c82). `up`, `nxlog`, `map`, `map-again`, `refuse` and `latency-before-wake` ran at 58f99c9, the rest
-at 1a43c82.
+Found by the lab and fixed before the first part was merged
+([#1](https://github.com/AbdelmonemAwad/os-useridentity/pull/1)): the configuration the page gave NXLog
+CE did not start it, CE having no `DateFormat`; after Forget all a group's table was emptied at each
+minute while its user stayed mapped; a group's table was written up to a second after the directory's
+answer. `up`, `nxlog`, `map`, `map-again`, `refuse` and `latency-before-wake` ran with the first two
+fixes, the rest with all three.
 
 Not tested: the page in a browser (above).
 
-On 2026-11-19, the second part, from this branch, away from an appliance - the checks, run under
+On 2026-11-19, the second part, from its branch ([#2](https://github.com/AbdelmonemAwad/os-useridentity/pull/2)), away from an appliance - the checks, run under
 Python 3.14, PHP 8.5 and node 24, every one of the first part's with them:
 
 - **RADIUS accounting and the captive portal** - `tools/test-sources.py`, 71 checks: the three records
@@ -509,7 +507,7 @@ Python 3.14, PHP 8.5 and node 24, every one of the first part's with them:
 - **the rest** - `php -l`, `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in
   the code, the copyright line, and the page kit (kit).
 
-On ~~2026-11-20~~ 2026-11-19, after the second part's review, from this branch, away from an appliance - the same
+On 2026-11-19, after the second part's review, from that branch, away from an appliance - the same
 checks, with one for each thing the review found, each failing without its fix:
 
 - **RADIUS accounting and the captive portal** - `tools/test-sources.py`, 98 checks now: a client not
@@ -566,7 +564,7 @@ back as found after it (config.xml, its backups and the packages):
   RADIUS client, what it mapped left at the next minute and the other client's stayed;
 - **the XGS 136** - the update, the gate, roaming and renewal, then the removal with nothing left.
 
-Found by that lab and fixed in this branch: an account put in Ignore users kept the clash it made until its
+Found by that lab and fixed in that branch: an account put in Ignore users kept the clash it made until its
 note aged out - the minute's run now forgets what an ignored account holds, and tried again on the box the
 clash ended at the next minute; and FreeRADIUS writes the sender's address as NAS-IP-Address into an
 Accounting-On that names none, which the Sources help and this README now say.
@@ -575,7 +573,7 @@ Not run on an appliance: the captive portal with a server other than the directo
 user made on the firewall, which waits - and the page in a browser. The portal as a source ran on
 2026-11-29, with a session the portal allowed itself (below).
 
-On 2026-11-20, the third part, from this branch, away from an appliance - the checks, run under Python
+On 2026-11-20, the third part, from its branch ([#4](https://github.com/AbdelmonemAwad/os-useridentity/pull/4)), away from an appliance - the checks, run under Python
 3.14, PHP 8.5 and node 24:
 
 - **the rules with a gateway** - `tools/test-gateways.py`, 51 checks, on config.xml written there, `pfctl
@@ -607,7 +605,7 @@ On 2026-11-20, the third part, from this branch, away from an appliance - the ch
   pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the
   page kit.
 
-On the appliances on 2026-11-22, from this branch, with os-appcontrol's fourth part, as a user meets it -
+On the appliances on 2026-11-22, from that branch, with os-appcontrol's fourth part, as a user meets it -
 both plugins installed by their `install/install.sh` on a box without them, a gateway added for the lab and
 the lab's own hosts on the LAN bridge (a client, the main route's next hop and the gateway's), each box put
 back as found after it:
@@ -639,7 +637,7 @@ back as found after it:
 Seen that day: on the XGS 136 the default LAN rule, which pf held before the lab's rule, took a mapped
 user's connections by the main route while the page said the rule in force - fixed below.
 
-On the appliances on 2026-11-29, from this branch before the fixes below, with os-appcontrol's fourth part
+On the appliances on 2026-11-29, from that branch before the fixes below, with os-appcontrol's fourth part
 and os-xgs-npu 0.2.0-alpha.1.3 as XGS: Updates installs it, as a user meets it - the installs of 2026-11-22
 removed by their own `uninstall.sh` first, each box put back as found after it, os-xgs-npu's `verify.sh` as
 at the start (10 passed, 0 failed, 1 worth a look on the second XGS 3300; 15, 0 and 1 on the XGS 136). On
@@ -673,7 +671,7 @@ controller's logons, sent as NXLog sends them, mapped u1 and the rules went by t
   route-to line, and the removal leaving nothing;
 - **the removal** - `uninstall.sh` exiting 0 in 7 s, nothing of the plugin's left.
 
-Found by the lab of 2026-11-29 and fixed in this branch, checked away from an appliance:
+Found by the lab of 2026-11-29 and fixed in that branch, checked away from an appliance:
 
 - **a table a replaced rule still holds** - on the second XGS 3300 os-appcontrol's table stayed in pf with
   its address after its removal: a gateway rule taken out a minute before still held it. pf keeps a rule
@@ -689,7 +687,7 @@ Found by the lab of 2026-11-29 and fixed in this branch, checked away from an ap
   checks, 10 of them new; `tools/test-page.js` 54; `tools/test-mvc.php` 43; one string new to
   `source.json`, its Arabic in opnsense-arabic.
 
-On the second XGS 3300 on 2026-11-30, from this branch after those fixes, with os-appcontrol's, as a user
+On the second XGS 3300 on 2026-11-30, from that branch after those fixes, with os-appcontrol's, as a user
 meets it - the lab's own hosts on the LAN bridge as the far end, the box put back as found after it,
 `verify.sh` 10 passed, 0 failed, 1 worth a look as at the start:
 
@@ -701,7 +699,7 @@ meets it - the lab's own hosts on the LAN bridge as the far end, the box put bac
   connections ended;
 - **the captive portal as a source** - as on 2026-11-29: mapped after 1.4 s, and the clash shown both ways.
 
-On the XGS 136 on 2026-11-30, from this branch after those fixes, with os-appcontrol's, as a user meets
+On the XGS 136 on 2026-11-30, from that branch after those fixes, with os-appcontrol's, as a user meets
 it - the installs found on the box removed by their own `uninstall.sh` first (4 s each, nothing left), the
 lab's own hosts on the LAN bridge and a stand-in domain controller sending logons as NXLog does, the box put
 back as found after it, `verify.sh` 15 passed, 0 failed, 1 worth a look as at the start; run twice the same
@@ -725,14 +723,16 @@ controller, whose VM was not started; anything by RADIUS since 2026-11-20 - os-f
 26.7.9_3, which the lab's appliances do not run - so the logoff of 2026-11-29 was a Forget; a connection
 in hardware through the XGS 136 by a rule's gateway - it needs a second test address on the lab's link to
 the XGS 136; the lab's real test domain on the XGS 136 - its controller sits behind the second XGS 3300;
-~~the fixes of 2026-11-29 on the XGS 136 - it did not answer over the lab's link after another lab's reboot
-on 2026-11-30;~~ the install and removal on a plain OPNsense - its lab VM was not started; and the page in a
+the install and removal on a plain OPNsense - its lab VM was not started; and the page in a
 browser (the pictures, taken with the others).
+
+The strings, in main's checks of 2026-12-21 (`tools/check-strings.py`): each of the 219 the GUI shows
+is in `source.json`, and every one has its Arabic in opnsense-arabic.
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-useridentity`. ~~There is
-no release yet.~~ Its releases, each with its package, are under
+It is not in the OPNsense plugin repository, so there is no `pkg install os-useridentity`. Its
+releases, each with its package, are under
 [Releases](https://github.com/AbdelmonemAwad/os-useridentity/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
@@ -758,7 +758,7 @@ Firewall: Aliases and XGS: Settings' cut list (switched off instead where a rule
 names one), takes syslog-ng's source away, removes its files and its state, and takes the tables of the
 aliases gone out of pf. The settings stay in config.xml.
 
-**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
+**From a package**, attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
 
 ## Updates
