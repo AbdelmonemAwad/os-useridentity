@@ -36,12 +36,15 @@ redirect is registered only while the source is there, so no line goes to a port
 
 import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine                                                            # noqa: E402
+import safemode                                                          # noqa: E402
 import settings                                                          # noqa: E402
 
 CONF = '/usr/local/etc/syslog-ng.conf.d/useridentity.conf'
@@ -132,11 +135,16 @@ def apply(conf=None, path=None, status_path=None, run=None, now=None):
         return out
 
     if not conf['read']:
+        # nothing done: whoever asked asks again, as the self-check does that switches the collection off or on
         out['reason'] = 'config.xml could not be read: left as it was'
+        out.update(status='failed', message=out['reason'])
         out['written'] = before is not None
         return finish(out, status_path)
     if not conf['enabled']:
         return finish(away('off'), status_path)
+    if safemode.off('collect'):
+        # the self-check (selfcheck.py) switched the collection off: the source taken away until a check passes
+        return finish(away('switched off by the self-check'), status_path)
     if not conf['dcs']:
         return finish(away('no domain controller named'), status_path)
     if not 1024 <= port <= 65535 or port in TAKEN:
@@ -145,9 +153,10 @@ def apply(conf=None, path=None, status_path=None, run=None, now=None):
     if held is None:
         return finish(away('sockstat could not be read, so port %d is not known to be free' % port), status_path)
     ours = before is not None and 'port(%d)' % port in before
-    others = [command for command, _ in held if not (command == 'syslog-ng' and ours)]
+    others = sorted({command for command, _ in held if not (command == 'syslog-ng' and ours)})
     if others:
-        return finish(away('port %d on 127.0.0.1 is in use by %s' % (port, ', '.join(sorted(set(others))))), status_path)
+        out['held_by'] = others
+        return finish(away('port %d on 127.0.0.1 is in use by %s' % (port, ', '.join(others))), status_path)
     want = content(conf)
     if before != want:
         try:
@@ -175,6 +184,49 @@ def apply(conf=None, path=None, status_path=None, run=None, now=None):
         return finish(out, status_path)
     out['written'] = True
     return finish(out, status_path)
+
+
+def trial(conf, run=None):
+    """(status, what it said) of syslog-ng reading its whole configuration with the source in it, for the
+    self-check, while the source is not there: switched off, or not applied. syslog-ng.conf with the source after
+    it, in a file of its own that only syslog-ng --syntax-only reads and that is taken away again. OSError where that
+    cannot be made."""
+    with open(MAIN, 'rb') as handle:
+        main_text = handle.read()
+    with tempfile.NamedTemporaryFile(prefix='useridentity.', suffix='.conf') as handle:
+        handle.write(main_text + b'\n' + content(conf).encode())
+        handle.flush()
+        return (run or _run)([SYSLOG_NG, '--syntax-only', '--cfgfile=' + handle.name])
+
+
+def included():
+    """The start of the line of syslog-ng.conf that includes the folder the source is written in: absolute, or
+    relative to syslog-ng.conf's own folder, as syslog-ng takes either."""
+    folder = os.path.dirname(CONF)
+    return re.compile(r'^(\s*@include\s+")(?:%s|%s)/' % (re.escape(folder), re.escape(os.path.basename(folder))), re.M)
+
+
+def without(run=None):
+    """(status, what it said) of syslog-ng reading its whole configuration but for the plugin's source, for the
+    self-check: what it refuses so too is not the source's fault. Where the source is there, a copy of syslog-ng.conf
+    that includes links to the folder's other files, in a folder that is taken away again. OSError where that cannot
+    be made."""
+    run = run or _run
+    if not os.path.exists(CONF):
+        return run([SYSLOG_NG, '--syntax-only', '--cfgfile=' + MAIN])
+    folder, ours = os.path.split(CONF)
+    with open(MAIN, encoding='utf-8', errors='surrogateescape') as handle:
+        main_text = handle.read()
+    with tempfile.TemporaryDirectory(prefix='useridentity.') as there:
+        others = os.path.join(there, 'conf.d')
+        os.mkdir(others)
+        for name in os.listdir(folder):
+            if name != ours:
+                os.symlink(os.path.join(folder, name), os.path.join(others, name))
+        copy = os.path.join(there, 'syslog-ng.conf')
+        with open(copy, 'w', encoding='utf-8', errors='surrogateescape') as handle:
+            handle.write(included().sub(lambda found: found.group(1) + others + '/', main_text))
+        return run([SYSLOG_NG, '--syntax-only', '--cfgfile=' + copy])
 
 
 def put(path, text):

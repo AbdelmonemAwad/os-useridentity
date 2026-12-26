@@ -97,9 +97,10 @@ by default:
   NXLog's configuration behind its own button, in a dialog with a Copy button) and Settings. Each tab
   says in one line what it shows; what each column means is in its full help, and the columns read
   less often are in the grid's column chooser. An empty grid says why it is empty and what to do;
-- **alerts** - a domain controller silent for the minutes Settings gives, the directory failing, an
-  address newly shared: one file each in os-xgs-npu's form under `/var/db/os-useridentity/alerts`, for
-  os-netreport to send.
+- **alerts** - a domain controller silent for the minutes Settings gives (not counted while the
+  [self-check](#self-check) has the logon events switched off), the directory failing, an address newly
+  shared: one file each in os-xgs-npu's form under `/var/db/os-useridentity/alerts`, for os-netreport to
+  send.
 
 Only the live map is kept. The system log says how many addresses were mapped, changed user or left;
 it names them only with Log user names on. A history of the mappings is kept only for the days Settings
@@ -772,6 +773,39 @@ as signed with the project's release key (`release.json` and its Ed25519 signatu
 ## Where it fits
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, which puts OPNsense on Sophos XGS hardware, and works the way its other plugins do: changes by pull request, a release installed from **XGS: Updates**, its Arabic in [opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic)'s catalogue. It installs the same on a plain OPNsense, where pf alone holds the tables and the page says that no open connection is cut.
+
+<!-- selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json -->
+
+## Self-check
+
+At boot, after every update of OPNsense and after every install or update of the plugin, User Identity looks at
+what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
+templates its `contract.json` names, and what its own checks read (`configctl useridentity selfcheck` runs it by
+hand). Where something of a part no longer holds, that part alone is switched off - the rest of the plugin
+and the traffic go on - and OPNsense's status, the bell in its header, names it, where it is in use, until a
+later check passes again: within the hour, at the next boot or after the next update. Each part in use that is
+switched off is an error line in the system log under `useridentity`, which os-xgs-npu's problem reporter sends,
+keeps or leaves as its owner chose.
+
+| Part | Switched off | What it looks at |
+|---|---|---|
+| Logon events | No redirect is registered for the domain controllers' lines and the plugin's source is taken out of syslog-ng, which is restarted without it; the mappings already made run out at their time, and no logon at a domain controller is mapped meanwhile. RADIUS accounting and the captive portal's sessions, where they are on, go on being read. | OPNsense's syslog-ng reading its whole configuration with the plugin's source (syslog-ng --syntax-only; what it refuses without the source too is another file's fault, and only a warning), its configuration still including the folder that source is in, the redirects as OPNsense's own classes write them (each an rdr pass from a domain controller to 127.0.0.1), and the firewall class they are registered with. |
+
+Also looked at, each a warning in the system log that switches nothing off: what an Apply uses of OPNsense's,
+syslog-ng's restart and the filter's reload among it; while the collection is in use, syslog-ng.conf including the
+folder the plugin's source is in (`syslog-include`), and another file's fault that syslog-ng would not start with
+(`syslog-others`).
+
+What cannot be looked at for a while - a library of PHP's or Python's left out in the middle of an
+update, the firewall short of memory or room - is no failure: every part stays as it is, on or off,
+a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
+with the library still left out, has failed.
+
+The self-checks of all the plugins installed look one after another, never all at once. The record of the
+last one is `/var/db/os-useridentity/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
+behaves with real traffic.
+
+<!-- selfcheck: end -->
 
 ## Licence
 

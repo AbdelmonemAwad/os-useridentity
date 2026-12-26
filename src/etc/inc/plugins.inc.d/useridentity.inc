@@ -21,6 +21,26 @@
  * model, as os-appcontrol's hook reads its own.
  */
 
+/* selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json */
+
+/*
+ * Whether the self-check (scripts/useridentity/selfcheck.py) switched a part of the plugin off: its record names
+ * the part under "off". USERIDENTITY_SELFCHECK_RECORD, where defined, is the record read instead - '' none: the
+ * self-check's own dry run defines it so, to look at what the hook registers with nothing switched off. What
+ * the hook catches it keeps in $GLOBALS['useridentity_selfcheck_error'], for that dry run to fail on.
+ */
+function useridentity_selfcheck_off($part)
+{
+    $path = defined('USERIDENTITY_SELFCHECK_RECORD') ? USERIDENTITY_SELFCHECK_RECORD : '/var/db/os-useridentity/selfcheck.json';
+    if ($path === '' || !is_readable($path)) {
+        return false;
+    }
+    $record = json_decode((string)@file_get_contents($path), true);
+    return is_array($record) && is_array($record['off'] ?? null) && is_array($record['off'][$part] ?? null);
+}
+
+/* selfcheck: end */
+
 if (!defined('USERIDENTITY_SOURCE')) {
     /* what syslogng.py wrote: whether syslog-ng's source is there, and on which port */
     define('USERIDENTITY_SOURCE', '/var/db/os-useridentity/syslog.json');
@@ -61,17 +81,24 @@ function useridentity_firewall($fw)
      */
     global $config;
 
-    if (!useridentity_enabled()) {
+    /*
+     * The self-check's dry run (scripts/useridentity/selfcheck.py), which no pf reads: a redirect registered
+     * whether the source is there or not, and whether the collection is in use or not. Switched off, the source is
+     * taken away, and a look that found no redirect would take that for all being well.
+     */
+    $dry = defined('USERIDENTITY_SELFCHECK_RECORD') && USERIDENTITY_SELFCHECK_RECORD === '';
+    /* the self-check switched the collection off: no redirect, until a check passes */
+    if (!$dry && (!useridentity_enabled() || useridentity_selfcheck_off('collect'))) {
         return $fw;
     }
     $general = useridentity_general();
     $source = json_decode((string)@file_get_contents(USERIDENTITY_SOURCE), true);
-    if (!is_array($source) || empty($source['written'])) {
+    if (!$dry && (!is_array($source) || empty($source['written']))) {
         syslog(LOG_NOTICE, 'useridentity: syslog-ng\'s source is not written (' .
             (is_array($source) ? (string)($source['reason'] ?? '') : 'not applied yet') . '): no redirect registered');
         return $fw;
     }
-    $local = (int)($source['port'] ?? 0);
+    $local = (int)($source['port'] ?? ($dry ? 5141 : 0));
     $port = (string)($general['port'] ?? '514');
     if ($local < 1024 || $local > 65535 || !ctype_digit($port) || (int)$port < 1 || (int)$port > 65535) {
         syslog(LOG_ERR, 'useridentity: the port ' . $port . ' or the source\'s ' . $local . ' cannot be used: no redirect registered');
@@ -98,6 +125,9 @@ function useridentity_firewall($fw)
             syslog(LOG_ERR, 'useridentity: the domain controller "' . $dc . '" is not an IPv4 address: left out');
         }
     }
+    if ($dry && !$dcs) {
+        $dcs['192.0.2.1'] = true;
+    }
     $rdr = method_exists($fw, 'registerDestinationNatRule') ? 'registerDestinationNatRule' : 'registerForwardRule';
     foreach (preg_split('/[\s,]+/', (string)($general['interfaces'] ?? 'lan'), -1, PREG_SPLIT_NO_EMPTY) as $key) {
         $intf = $config['interfaces'][$key] ?? null;
@@ -121,6 +151,7 @@ function useridentity_firewall($fw)
                     'descr' => 'User Identity: logon events from a domain controller',
                 ]);
             } catch (\Throwable $e) {
+                $GLOBALS['useridentity_selfcheck_error'] = $e->getMessage();
                 syslog(LOG_ERR, 'useridentity: the redirect from ' . $dc . ' on ' . $key . ' was left out: ' . $e->getMessage());
             }
         }

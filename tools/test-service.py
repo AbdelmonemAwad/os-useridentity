@@ -34,6 +34,7 @@ import time
 import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ['SELFCHECK_RECORD'] = ''     # nothing switched off by the self-check, wherever this runs
 sys.path.insert(0, os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'useridentity'))
 import collector                                                         # noqa: E402
 import engine                                                            # noqa: E402
@@ -220,7 +221,8 @@ try:
           (False, False, 'no domain controller named'))
     syslogng.apply(conf, run=run_with(), now=110)
     out = syslogng.apply(dict(conf, read=False), run=run_with(), now=111)
-    check('config.xml unreadable: left as it was', (out['written'], os.path.exists(syslogng.CONF)), (True, True))
+    check('config.xml unreadable: left as it was, and said not done', (out['written'], os.path.exists(syslogng.CONF),
+          out['status'], out['message']), (True, True, 'failed', 'config.xml could not be read: left as it was'))
 
     # the collector, through a datagram socket as syslog-ng writes to it
     pf = FakePf()
@@ -767,6 +769,39 @@ try:
     check('the silent alert: its kind and facts', (found['kind'], found['facts']),
           ('dc-silent', {'domain_controller': '192.0.2.11', 'minutes': 60}))
     check('silent with the setting at 0: nothing', expire.silent(dict(conf, alert_silent=0), now + 9999, sources), [])
+    # while the self-check has the logon events switched off, or their return still due, no domain controller can
+    # be heard: none is alerted, and the silence is counted from the last minute that was so
+    os.unlink(expire.SILENT)
+    recorded = expire.safemode.RECORD
+    environment = os.environ.pop('SELFCHECK_RECORD', None)
+    expire.safemode.RECORD = os.path.join(state, 'selfcheck.json')
+    both = ['192.0.2.10', '192.0.2.11']
+    sources = {'since': now - 3600, 'senders': {'192.0.2.10': {'last_line': now - 60}, '192.0.2.11': {'last_line': now - 60}}}
+    for text, at in (('{"off": {"collect": {"since": 1}}}', now + 7200), ('{"off": {}, "due": {"collect": {"since": 1}}}', now + 7260)):
+        with open(expire.safemode.RECORD, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        check('silent: the logon events held off by the self-check, %s: no alert' % text, expire.silent(conf, at, sources), [])
+    with open(expire.safemode.RECORD, 'w', encoding='utf-8') as handle:
+        handle.write('{"off": {}, "due": {}}')
+    check('silent: on again, the first minute: no alert', expire.silent(conf, now + 7320, sources), [])
+    check('silent: on again, 30 minutes from the last minute off, not yet from the last one due: no alert',
+          expire.silent(conf, now + 7200 + 1800, sources), [])
+    check('silent: on again, 30 minutes with no line: both', expire.silent(conf, now + 7260 + 1800, sources), both)
+    with open(expire.safemode.RECORD, 'w', encoding='utf-8') as handle:
+        handle.write('{"off": {"collect": {"since": 1}}}')
+    expire.silent(conf, now + 9120, sources)
+    os.unlink(expire.safemode.RECORD)
+    check('silent: held off once more: not alerted again without having been heard from',
+          (expire.silent(conf, now + 9180, sources), expire.silent(conf, now + 9120 + 1800, sources)), ([], []))
+    # held off while the clock was ahead, and the clock set right since: counted from the first minute after that
+    with open(expire.SILENT, 'w', encoding='utf-8') as handle:
+        json.dump({'silent': [], 'held': now + 30 * 86400}, handle)
+    ahead = {'since': now - 3600, 'senders': {'192.0.2.10': {'last_line': now - 60}, '192.0.2.11': {'last_line': now - 60}}}
+    check('silent: held off by a clock 30 days ahead, set right since: the first minute, and both 30 minutes after it',
+          [expire.silent(conf, at, ahead) for at in (now, now + 1740, now + 1800)], [[], [], both])
+    expire.safemode.RECORD = recorded
+    if environment is not None:
+        os.environ['SELFCHECK_RECORD'] = environment
 
     # the outbox kept 24 hours and 100 at most
     shutil.rmtree(outbox.OUTBOX)
