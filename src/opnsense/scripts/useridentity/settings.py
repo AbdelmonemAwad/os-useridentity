@@ -22,13 +22,16 @@ caller does nothing it would regret on them: the plugin is off by default.
     settings.py enabled    {"enabled": ..., "read": ...} - for the installer and the package's scripts
 """
 
+import fcntl
 import ipaddress
 import json
 import re
 import sys
+import time
 import xml.etree.ElementTree as ET
 
 CONFIG = '/conf/config.xml'
+WAIT = 3                # seconds a reading waits for a save of config.xml under way
 
 LIFETIME = 480          # minutes a mapping lives without an event (settled point 7, until the lab's A5)
 STALE = 5               # minutes: an event older than this when it arrives neither maps nor renews
@@ -39,6 +42,23 @@ ALERT_SILENT = 0
 
 PREFIX = 'uid_'
 DESCRIPTION = 'User Identity: '
+
+
+def _root(path):
+    """config.xml's root, read whole: under the shared lock OPNsense's own readers take, for a save empties the file and
+    writes it again under an exclusive one. A lock not had within WAIT seconds is held for something else than that,
+    and the file read all the same: one half written does not parse, and is said not read."""
+    with open(path, 'rb') as handle:
+        until = time.monotonic() + WAIT
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= until:
+                    break
+                time.sleep(0.05)
+        return ET.fromstring(handle.read())
 
 
 def _text(node, tag, default=''):
@@ -154,7 +174,7 @@ def read(path=None):
         'vouchers': set(), 'realms': set(),
     }
     try:
-        root = ET.parse(path or CONFIG).getroot()
+        root = _root(path or CONFIG)
     except (OSError, ET.ParseError):
         return out
     out['read'] = True
@@ -211,7 +231,7 @@ def aliases(path=None):
     plugin's own are named uid_ and described 'User Identity: ' (aliases.php writes them)."""
     out = {}
     try:
-        root = ET.parse(path or CONFIG).getroot()
+        root = _root(path or CONFIG)
     except (OSError, ET.ParseError):
         return out
     for alias in root.findall('OPNsense/Firewall/Alias/aliases/alias'):
@@ -232,7 +252,7 @@ def interface_addresses(path=None):
     the page shows; one that takes its address from upstream is not there."""
     out = {}
     try:
-        root = ET.parse(path or CONFIG).getroot()
+        root = _root(path or CONFIG)
     except (OSError, ET.ParseError):
         return out
     found = root.find('interfaces')

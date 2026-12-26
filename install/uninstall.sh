@@ -32,6 +32,17 @@ if [ -f /usr/local/etc/syslog-ng.conf.d/useridentity.conf ]; then
     configctl syslog restart > /dev/null 2>&1 || true
 fi
 
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check (selfcheck.py): a run still going stopped, and its hooks, its hourly look and its line in
+# OPNsense's status removed by their own names. The bracket keeps the pattern from matching a shell that
+# carries this text.
+/bin/pkill -f '/usr/local/opnsense/scripts/[u]seridentity/selfcheck' 2> /dev/null || true
+rm -f /usr/local/etc/rc.syshook.d/start/50-useridentity-selfcheck \
+    /usr/local/etc/rc.syshook.d/update/50-useridentity-selfcheck \
+    /usr/local/etc/cron.d/useridentity-selfcheck \
+    /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/UserIdentitySelfCheckStatus.php
+# selfcheck: end
+
 # the hook, the rc script and the minute's run, then everything else src/ lays down
 rm -f /usr/local/etc/inc/plugins.inc.d/useridentity.inc
 rm -f /usr/local/etc/rc.d/useridentity

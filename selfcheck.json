@@ -1,0 +1,35 @@
+{
+ "selfcheck": 1,
+ "plugin": "os-useridentity",
+ "scripts": "useridentity",
+ "tag": "useridentity",
+ "title": "User Identity",
+ "location": "/ui/useridentity",
+ "status": "UserIdentitySelfCheck",
+ "parts": {
+  "collect": {
+   "name": "the collection of logon events",
+   "label": "Logon events",
+   "off": "No redirect is registered for the domain controllers' lines and the plugin's source is taken out of syslog-ng, which is restarted without it; the mappings already made run out at their time, and no logon at a domain controller is mapped meanwhile. RADIUS accounting and the captive portal's sessions, where they are on, go on being read.",
+   "looks": "OPNsense's syslog-ng reading its whole configuration with the plugin's source (syslog-ng --syntax-only; what it refuses without the source too is another file's fault, and only a warning), its configuration still including the folder that source is in, the redirects as OPNsense's own classes write them (each an rdr pass from a domain controller to 127.0.0.1), and the firewall class they are registered with."
+  }
+ },
+ "contract": {
+  "classes:OPNsense\\Firewall\\Plugin": "collect",
+  "runtime:/usr/local/etc/syslog-ng.conf": "collect",
+  "runtime:/usr/local/etc/syslog-ng.conf.d": "collect",
+  "runtime:/usr/local/sbin/syslog-ng": "collect"
+ },
+ "skip": [
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_dialog.volt",
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt"
+ ],
+ "firewall": {
+  "part": "collect",
+  "marker": "User Identity: ",
+  "function": "useridentity_firewall",
+  "nat": true
+ },
+ "warnings": "Also looked at, each a warning in the system log that switches nothing off: what an Apply uses of OPNsense's,\nsyslog-ng's restart and the filter's reload among it; while the collection is in use, syslog-ng.conf including the\nfolder the plugin's source is in (`syslog-include`), and another file's fault that syslog-ng would not start with\n(`syslog-others`).",
+ "models": ["OPNsense\\UserIdentity\\UserIdentity"]
+}

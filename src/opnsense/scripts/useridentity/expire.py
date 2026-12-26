@@ -23,7 +23,9 @@
   collector was down, is right within a minute; and the table of an alias of the plugin's switched off -
   kept because a rule or a setting names it - kept empty;
 - the history kept as long as Settings says, and the alerts no one collected 24 hours;
-- an alert for each domain controller silent for the minutes Settings gives, once until it speaks again.
+- an alert for each domain controller silent for the minutes Settings gives, once until it speaks again;
+  none while the self-check has the logon events switched off (safemode.py), the silence counted from when
+  they are back.
 
 All of the map's work is done under its lock, as the collector does its own. It prints a JSON summary
 and never fails its caller.
@@ -43,6 +45,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine                                                            # noqa: E402
 import host                                                              # noqa: E402
 import outbox                                                            # noqa: E402
+import safemode                                                          # noqa: E402
 import settings                                                          # noqa: E402
 import tables                                                            # noqa: E402
 
@@ -54,16 +57,25 @@ STATUS = engine.STATE + '/minute.json'
 
 def silent(conf, now, sources=None, notes=None):
     """[domain controller] newly silent for alert_silent seconds: alerted once, again only after it
-    has been heard from."""
+    has been heard from. While the self-check has the logon events switched off, or on again and the switch
+    still due, the firewall itself takes no line: no domain controller is called silent for it, then or the
+    minute they are back ('held', the last minute that was so; where the clock was ahead then and has been set
+    right since, this minute)."""
     if not conf['enabled'] or conf['alert_silent'] <= 0:
         return []
     sources = sources if sources is not None else engine.read_json(SOURCES, {})
     notes_path = notes or SILENT
-    said = set(engine.read_json(notes_path, {}).get('silent', []))
+    noted = engine.read_json(notes_path, {})
+    said = set(noted.get('silent', []))
+    held = now if safemode.held('collect') else min(noted.get('held') or 0, now)
+    if held == now:
+        engine.write_json(notes_path, {'silent': sorted(said & set(conf['dcs'])), 'held': held}, mode=0o640)
+        return []
     since = sources.get('since') or now
     newly = []
     for dc in conf['dcs']:
-        seen = (sources.get('senders', {}).get(dc) or {}).get('last_line') or since
+        heard = (sources.get('senders', {}).get(dc) or {}).get('last_line') or since
+        seen = max(heard, held)
         if now - seen >= conf['alert_silent']:
             if dc not in said:
                 said.add(dc)
@@ -72,10 +84,10 @@ def silent(conf, now, sources=None, notes=None):
                 outbox.alert('dc-silent', 'User Identity: domain controller %s is silent' % dc,
                              'No line has come from %s for %d minutes: no logon there maps an address.' % (dc, minutes),
                              {'domain_controller': dc, 'minutes': minutes}, now=now)
-        else:
+        elif now - heard < conf['alert_silent']:
             said.discard(dc)
     said &= set(conf['dcs'])
-    engine.write_json(notes_path, {'silent': sorted(said)}, mode=0o640)
+    engine.write_json(notes_path, {'silent': sorted(said), 'held': held}, mode=0o640)
     return newly
 
 
