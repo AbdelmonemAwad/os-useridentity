@@ -18,6 +18,11 @@ connection in hardware keeps it. Off by default.
 Plugin Changelog
 ================
 
+1.0.3
+
+* Self-check at boot and after updates, and a safe mode for the collection
+  of logon events
+
 1.0.2
 
 * Every source file names where it comes from and carries the project's
