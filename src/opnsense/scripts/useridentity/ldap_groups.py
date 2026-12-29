@@ -11,15 +11,15 @@
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
 """Which of the chosen groups a user is in, asked of the directory that System: Access: Servers names
-in Settings (settled point 11), with ldap3 - a dependency of OPNsense's own core: py313-ldap3 2.9.1 is
-installed with OPNsense 26.7 (phase 0's A0). LDAP gives the groups; the addresses come from the
+in Settings, with ldap3 - a dependency of OPNsense's own core: py313-ldap3 2.9.1 is
+installed with OPNsense 26.7. LDAP gives the groups; the addresses come from the
 domain controllers' events.
 
 The entry's own settings, as OPNsense's connector reads them: host, ldap_port, ldap_urltype
 (Standard, StartTLS or SSL), the bind DN and its password, the base DN, the containers (ldap_authcn,
 separated by ;) and the scope, the user attribute and the extended query. TLS is checked as that
 connector checks it: the certificate against /usr/local/etc/ssl/cert.pem - System: Trust's
-authorities - and its name against the host. Phase 0's A3: Windows Server 2025 refuses a simple bind
+authorities - and its name against the host. Seen in the first lab: Windows Server 2025 refuses a simple bind
 in the clear (strongerAuthRequired); StartTLS on 389 and LDAPS on 636 work with the domain's CA in
 System: Trust and the domain controller named as its certificate names it, not by its address. The
 bind password is never written anywhere, nor said in an error.
@@ -52,6 +52,7 @@ IN_CHAIN = '1.2.840.113556.1.4.1941'
 # raises an LDAPOperationResult carrying the code in its result.
 REFUSED_CODES = (2, 12, 17, 18, 53)
 TIMEOUT = 5
+KEPT = 300              # seconds a group row's DN is kept on a connection, which may stay open for days
 GROUP_CLASSES = '(|(objectClass=group)(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))'
 
 _ESCAPE = {'\\': r'\5c', '*': r'\2a', '(': r'\28', ')': r'\29', '\x00': r'\00', '/': r'\2f'}
@@ -90,7 +91,7 @@ class Directory:
         self.timeout = timeout
         self.conn = None
         self.chain = 'unknown'      # used, refused - by this server, since the connection was made
-        self.groups = {}            # row name -> DN or None, asked once a connection
+        self.groups = {}            # row name -> (when asked, DN or None), asked again once KEPT has passed
 
     def settings(self):
         """(host, port, use_ssl, starttls) of the entry."""
@@ -155,16 +156,16 @@ class Directory:
         return None, []
 
     def group(self, name):
-        """The group row's DN: the name when it is one, else the group of that name under the base DN."""
-        if name in self.groups:
-            return self.groups[name]
+        """The group row's DN: the name when it is one, else the group of that name under the base DN - asked again
+        once its answer is KEPT old, so a group made, moved or renamed in the directory is seen."""
         if '=' in name:
-            found = name
-        else:
+            return name
+        at, found = self.groups.get(name, (None, None))
+        if at is None or time.monotonic() - at >= KEPT:
             query = '(&%s(|(cn=%s)(sAMAccountName=%s)))' % (GROUP_CLASSES, escape(name), escape(name))
             hits = self.entries(self.entry.get('ldap_basedn') or '', query, self.ldap3.SUBTREE, ['cn'])
             found = hits[0]['dn'] if hits else None
-        self.groups[name] = found
+            self.groups[name] = (time.monotonic(), found)
         return found
 
     def in_chain(self, user_dn, group_dn):

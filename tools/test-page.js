@@ -23,7 +23,8 @@
  * source, a clash and a share; each sender's source and name, and its refusals in the words of its
  * source - a client not named, a user of another directory among them - and the line beside each empty
  * grid that says why (off, no source chosen, nothing yet), and NXLog CE's configuration behind its
- * button: the dialog, the firewall's address and port in it, and its Copy.
+ * button: the dialog, the firewall's address and port in it, and its Copy - and what Apply and Forget every
+ * mapping say of each answer, one that did not come among them.
  *
  *   node tools/test-page.js
  */
@@ -130,9 +131,10 @@ class El {
 }
 
 /* the page, run once with the status it is given; env: a secure page or not, and what the browser's
-   copy does - the clipboard's writeText resolving or rejecting, execCommand('copy') true or false */
+   copy does - the clipboard's writeText resolving or rejecting, execCommand('copy') true or false - the answers of
+   the calls by their address, and whether a question put to the owner is answered with yes */
 function page(status, env) {
-    env = Object.assign({ secure: true, clipboard: true, execCommand: true }, env || {});
+    env = Object.assign({ secure: true, clipboard: true, execCommand: true, answers: {}, yes: false }, env || {});
     const found = {};
     const ready = [];
     const asked = [];
@@ -196,10 +198,10 @@ function page(status, env) {
         history: { pushState: () => undefined },
         console: console,
         ajaxGet: (url, data, done) => { asked.push(url); done(status); },
-        ajaxCall: (url) => { asked.push(url); },
+        ajaxCall: (url, data, done) => { asked.push(url); if (url in env.answers) { done(env.answers[url]); } },
         mapDataToFormUI: () => ({ done: (handler) => handler() }),
         saveFormToEndpoint: () => undefined,
-        BootstrapDialog: { confirm: () => undefined, show: (options) => { dialogs.push(options); }, TYPE_WARNING: 'warning' }
+        BootstrapDialog: { confirm: (options) => { if (env.yes) { options.callback(true); } }, show: (options) => { dialogs.push(options); }, TYPE_WARNING: 'warning' }
     };
     vm.createContext(sandbox);
     vm.runInContext(script(), sandbox);
@@ -299,6 +301,29 @@ check('Users: a clash - each other user with its source; a share; neither',
     map.shared({ id: 'shared' }, { clash: false, shared: '', others: [] })],
     ['<span class="text-danger">clash with user2 (Captive Portal), user9 (Active Directory)</span>',
         '<span class="text-warning">shared with user1</span>', '-']);
+
+/* a button pressed, and what the line beside it says of the call's answer: [its class, its text], null where it
+   says nothing. A call that failed hands over the request itself, as opnsense.js does */
+function pressed(button, url, line, answer) {
+    const done = page(status({}), { answers: { [url]: answer }, yes: true });
+    done.found[button].handlers.click.call(done.found[button]);
+    return done.found[line].shown ? [done.found[line].attr('class') || '', done.found[line].text()] : null;
+}
+check('Forget every mapping: done - nothing said; nothing done, a table pf did not empty, no answer, a call that failed: said',
+    [{ flushed: 3, errors: [] }, { errors: ['config.xml could not be read: nothing done'] },
+        { flushed: 3, errors: ['uid_usr_user1: not written'] }, { error: 'what the answer says' }, { status: 500 }, undefined]
+        .map((answer) => pressed('#flushAct', '/api/useridentity/service/flush', '#ui-flush-result', answer)),
+    [null, ['', 'config.xml could not be read: nothing done'], ['', 'uid_usr_user1: not written'],
+        ['', 'what the answer says'], ['', 'No answer could be read.'], ['', 'No answer could be read.']]);
+check('Apply: nothing to change, what changed; a refusal, a step not done, a call that failed: said as errors',
+    [{ status: 'ok', changes: [], notes: [] }, { status: 'ok', changes: ['uid_grp_G_Staff: added'], notes: ['a note'] },
+        { status: 'failed', errors: ['refused'] }, { status: 'failed', changes: ['uid_grp_G_Staff: added'], enabled: true,
+            source: { written: true }, errors: ['Filter reload did not finish. Error (1)'] }, { status: 500 }]
+        .map((answer) => pressed('#applyGroupsAct', '/api/useridentity/service/reconfigure', '#ui-groups-result', answer)),
+    [['text-muted', 'Nothing to change in aliases.'], ['text-muted', 'uid_grp_G_Staff: added · a note'],
+        ['alert alert-danger', 'refused'],
+        ['alert alert-danger', 'uid_grp_G_Staff: added · Filter reload did not finish. Error (1)'],
+        ['alert alert-danger', 'No answer could be read.']]);
 
 // the Sources tab
 const sources = run.found['#grid-sources'].grid.options.formatters;

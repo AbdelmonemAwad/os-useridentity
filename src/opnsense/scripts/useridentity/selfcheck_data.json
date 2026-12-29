@@ -25,6 +25,16 @@
    "section": "files"
   },
   {
+   "entry": "/usr/local/etc/rc.syshook",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/rc.syshook.d/early",
+   "part": null,
+   "section": "files"
+  },
+  {
    "entry": "/usr/local/opnsense/mvc/script/load_phalcon.php",
    "part": null,
    "section": "files"
@@ -205,7 +215,17 @@
    "section": "classes"
   },
   {
+   "entry": "OPNsense\\Core\\Config::__toString",
+   "part": null,
+   "section": "classes"
+  },
+  {
    "entry": "OPNsense\\Core\\Config::getInstance",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::lock",
    "part": null,
    "section": "classes"
   },

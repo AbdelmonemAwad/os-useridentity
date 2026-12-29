@@ -46,8 +46,12 @@ what was read of os-freeradius's files and the sessions open. The minute's work 
 the MAC check, the mappings of a source switched off, every table made again from the map - is
 expire.py's, from cron, whether this runs or not.
 
-At its start the tables are made again from the map. It never fails: an error is said in the system
-log, under useridentity, and it goes on.
+At its start the socket comes first, so syslog-ng finds it, and what comes on it is kept while there is
+something to wait for: the end of the boot, early in which the collector is started (the boot's hook,
+rc.syshook.d/early), or a config.xml that can be read. Then the tables are made again from the map and
+what was kept is applied. At its end it applies what syslog-ng handed over already. A config.xml that
+cannot be read later on changes nothing: the settings it has stay until it can be. It never fails: an
+error is said in the system log, under useridentity, and it goes on.
 """
 
 import copy
@@ -74,6 +78,7 @@ import tables                                                            # noqa:
 from sources import portal, radius                                       # noqa: E402
 
 SOCKET = '/var/run/useridentity.sock'
+BOOT = '/var/run/useridentity.boot'     # there while the boot goes on, when started early in it (rc.d/useridentity)
 GROUPS = engine.STATE + '/groups.json'
 SOURCES = engine.STATE + '/sources.json'
 CACHE = 900             # seconds what the directory said of a user is kept
@@ -82,12 +87,90 @@ BATCH = 500             # datagrams read at most before they are applied
 REFRESH = 60            # seconds between readings of the firewall's own addresses
 RADIUS_EVERY = 1        # seconds between readings of os-freeradius's accounting
 RCVBUF = (4 << 20, 2 << 20, 1 << 20, 256 << 10)
+HOLD = 600              # seconds at most the start waits: for the boot's end, for a config.xml that can be read
+HELD = 32 << 20         # bytes of the domain controllers' lines kept in memory meanwhile
+LAST = 5                # seconds at most what came before the end is applied in: rc.d waits ten for the end
 
 running = True
 
 
 def log(message, level=syslog.LOG_NOTICE):
     syslog.syslog(level, message)
+
+
+def due(at, now, every):
+    """Whether what was last done at the time at is to be done again: every seconds have passed since - or
+    the clock was set back, and that time may be hours ahead of it."""
+    return not 0 <= now - at < every
+
+
+def listen(path):
+    """The socket syslog-ng writes to: made afresh, 0600 - syslog-ng runs as root."""
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    old = os.umask(0o177)
+    try:
+        sock.bind(path)
+    finally:
+        os.umask(old)
+    for size in RCVBUF:
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, size)
+            break
+        except OSError:
+            continue
+    sock.setblocking(False)
+    return sock
+
+
+def leave(sock, path):
+    """The socket closed and taken away."""
+    sock.close()
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+def drain(sock):
+    """The datagrams waiting on the socket, BATCH at most."""
+    found = []
+    while len(found) < BATCH:
+        try:
+            found.append(sock.recv(65536))
+        except BlockingIOError:
+            break
+        except OSError as error:
+            if error.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+                break
+            raise
+    return found
+
+
+def hold(sock, seconds=HOLD, room=HELD):
+    """[(when they came, [datagram])] read while the start waits - see the top - which is while BOOT is there
+    or config.xml cannot be read, and never longer than seconds: early in the boot the interfaces have no
+    address yet, pf no table and the directory no way to it. Read at once, since little of it can wait in the
+    socket, and kept, room bytes of it. When they came is on the clock that only goes forward: the boot may set
+    the other."""
+    held, began = [], time.monotonic()
+    while running and time.monotonic() - began < seconds and (os.path.exists(BOOT) or not settings.read()['read']):
+        if not select.select([sock] if room > 0 else [], [], [], 0.5)[0]:
+            continue
+        found, came = drain(sock), time.monotonic()
+        room -= sum(len(datagram) for datagram in found)
+        if held and came - held[-1][0] < 1 and len(held[-1][1]) + len(found) <= BATCH:
+            held[-1][1].extend(found)
+        else:
+            held.append((came, found))
+    try:
+        os.unlink(BOOT)
+    except OSError:
+        pass
+    return held
 
 
 def rows_key(conf):
@@ -198,7 +281,7 @@ class Asker(threading.Thread):
         self.waiting = set()
         self.lock = threading.Lock()
         # a byte written after each answer wakes the collector's select at once: with only its socket to
-        # wait on, an answer waited for the next line or the end of the second (phase 1's lab, 2026-11-18:
+        # wait on, an answer waited for the next line or the end of the second (the first lab, 2026-11-18:
         # logon to let through by a group's table, median 3.02 s, where a user's table needs no answer)
         self.wake_r, self.wake_w = os.pipe()
         os.set_blocking(self.wake_r, False)
@@ -262,7 +345,7 @@ class Asker(threading.Thread):
             reason = 'no LDAP server is chosen in Settings' if not conf.get('ldap_server') else \
                 'the server chosen is not an LDAP entry of System: Access: Servers'
             return user, None, {'ok': False, 'error': reason, 'at': now}
-        if self.failed_at and now - self.failed_at < RETRY:
+        if self.failed_at and not due(self.failed_at, now, RETRY):
             return user, None, None
         for attempt in (1, 2):
             try:
@@ -286,9 +369,8 @@ class Collector:
         now = now if now is not None else time.time()
         self.socket_path = socket_path or SOCKET
         self.pf = pf or tables.Pf()
-        self.conf = settings.read()
-        self.mtime = self.config_mtime()
-        self.present = tables.present(settings.aliases())
+        self.mtime, self.conf, self.present = self.read_config()
+        self.unread = 0
         self.addresses = addresses or host.addresses
         self.own, self.broadcast = self.addresses()
         self.own_at = now
@@ -304,7 +386,8 @@ class Collector:
         self.token = 'collector %d %s' % (os.getpid(), os.urandom(4).hex())
         self.radius = radius.Accounting()
         self.radius_at = 0.0
-        self.forget_radius()
+        if self.conf['read']:
+            self.forget_radius()
         # the portal's sessions accepted at the last reading - None until the first: that one also ends
         # what the map holds of the portal and the portal no longer has - and those counted already
         self.portal_seen = None
@@ -313,7 +396,7 @@ class Collector:
         self.directory = Asker(self.conf, ldap3=ldap3)
         self.directory.start()
         self.sock = None
-        if self.groups.get('rows') != rows_key(self.conf):
+        if self.conf['read'] and self.groups.get('rows') != rows_key(self.conf):
             self.rows_changed()
 
     def asking(self):
@@ -360,40 +443,29 @@ class Collector:
         except OSError:
             return 0.0
 
+    def read_config(self):
+        """(config.xml's time, the settings, the plugin's tables there) as config.xml has them. Its time is the
+        one before it was read, so what is saved meanwhile is read at the next look, and None when it was not
+        read whole: empty or half written, or saved meanwhile. The tables are read first, as only the settings
+        say whether they were read."""
+        mtime = self.config_mtime()
+        present, conf = tables.present(settings.aliases()), settings.read()
+        whole = conf['read'] and self.config_mtime() == mtime
+        return mtime if whole else None, conf, present
+
     def make_context(self):
         return events.Context(dcs=self.conf['dcs'], stale=self.conf['stale'], own=self.own, broadcast=self.broadcast,
                               never_map=self.conf['never_map'], ignore=self.conf['ignore'])
 
-    def open(self):
-        """The socket syslog-ng writes to: made afresh, 0600 - syslog-ng runs as root."""
-        try:
-            os.unlink(self.socket_path)
-        except OSError:
-            pass
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-        old = os.umask(0o177)
-        try:
-            sock.bind(self.socket_path)
-        finally:
-            os.umask(old)
-        for size in RCVBUF:
-            try:
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, size)
-                break
-            except OSError:
-                continue
-        sock.setblocking(False)
-        self.sock = sock
-        return sock
+    def open(self, sock=None):
+        """The socket syslog-ng writes to: the one given, open already, or one made now."""
+        self.sock = sock if sock is not None else listen(self.socket_path)
+        return self.sock
 
     def close(self):
         if self.sock is not None:
-            self.sock.close()
+            leave(self.sock, self.socket_path)
             self.sock = None
-            try:
-                os.unlink(self.socket_path)
-            except OSError:
-                pass
         try:
             self.radius.save(force=True)
         except OSError as error:
@@ -406,21 +478,26 @@ class Collector:
         """Settings read again when config.xml changed, the firewall's addresses every minute. A source
         switched off is read no more: RADIUS's sessions are forgotten - those of a client no longer named
         too - the portal's read afresh when on again; the minute's run takes the mappings they gave last
-        out of the map."""
-        mtime = self.config_mtime()
-        if mtime != self.mtime:
-            self.mtime = mtime
-            self.conf = settings.read()
-            self.forget_radius()
-            if not self.conf['portal']:
-                self.portal_seen = None
-                self.portal_counted = set()
-            self.present = tables.present(settings.aliases())
-            self.directory.update(self.conf)
-            if self.groups.get('rows') != rows_key(self.conf):
-                self.rows_changed()
-            self.written = {}
-        if now - self.own_at >= REFRESH:
+        out of the map. A config.xml that cannot be read whole is looked at again at the next pass, and what
+        was read before it holds until then: on the defaults no domain controller would be one named and
+        every RADIUS session be forgotten."""
+        if self.config_mtime() != self.mtime:
+            mtime, conf, present = self.read_config()
+            if mtime is None:
+                self.unread += 1
+                if self.unread == 10:
+                    log('config.xml changed and cannot be read: the settings read before stay in force', syslog.LOG_WARNING)
+            else:
+                self.mtime, self.conf, self.present, self.unread = mtime, conf, present, 0
+                self.forget_radius()
+                if not self.conf['portal']:
+                    self.portal_seen = None
+                    self.portal_counted = set()
+                self.directory.update(self.conf)
+                if self.groups.get('rows') != rows_key(self.conf):
+                    self.rows_changed()
+                self.written = {}
+        if due(self.own_at, now, REFRESH):
             own, broadcast = self.addresses()
             if own:
                 self.own, self.broadcast = own, broadcast
@@ -429,17 +506,7 @@ class Collector:
 
     def drain(self):
         """The datagrams waiting, BATCH at most."""
-        found = []
-        while len(found) < BATCH:
-            try:
-                found.append(self.sock.recv(65536))
-            except BlockingIOError:
-                break
-            except OSError as error:
-                if error.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
-                    break
-                raise
-        return found
+        return drain(self.sock)
 
     def receive(self, datagrams, now):
         """The accepted events of a batch of the domain controllers' lines applied; [change] of the map."""
@@ -471,8 +538,8 @@ class Collector:
         map is saved: when apply() fails, RADIUS goes back to where this reading began, and the portal's
         sessions are weighed against the same ones as before at the next."""
         ops, listed, mark = [], None, None
-        radius_due = self.conf['radius'] and now - self.radius_at >= RADIUS_EVERY
-        portal_due = self.conf['portal'] and now - self.portal_at >= portal.EVERY
+        radius_due = self.conf['radius'] and due(self.radius_at, now, RADIUS_EVERY)
+        portal_due = self.conf['portal'] and due(self.portal_at, now, portal.EVERY)
         if not radius_due and not portal_due:
             return []
         # what the page counts goes back too: the same records and sessions are counted again when read again
@@ -569,7 +636,7 @@ class Collector:
                 listed[key] = dict(session, addresses=kept)
         self.portal_counted = set(found)
         self.sources.open['portal'] = len(listed)
-        if self.portal_seen is not None and listed == self.portal_seen and now - self.portal_full < portal.RENEW / 2:
+        if self.portal_seen is not None and listed == self.portal_seen and not due(self.portal_full, now, portal.RENEW / 2):
             return None
         return listed
 
@@ -613,7 +680,7 @@ class Collector:
         if self.asking():
             for user in sorted({op[3]['user'] for op in ops if op[0] in ('see', 'renew')}):
                 known = self.groups['users'].get(user)
-                if known is None or now - known.get('at', 0) >= CACHE:
+                if known is None or due(known.get('at', 0), now, CACHE):
                     self.directory.ask(user)
         return changes
 
@@ -657,7 +724,7 @@ class Collector:
         said of each user is read again from groups.json then too: Forget all empties it there, and the
         minute's run makes the group tables from it - held in memory alone, it kept a user in a group's
         table that the minute's run took out again each minute, the Users tab showing the user in no
-        group (phase 1's lab, 2026-11-18). A user it no longer knows is asked again at its next event."""
+        group (the first lab, 2026-11-18). A user it no longer knows is asked again at its next event."""
         state = engine.load()
         if state.get('writer') != self.token:
             self.written = {}
@@ -702,10 +769,10 @@ class Collector:
 
     def prune_groups(self, now):
         """What the directory said of users no longer in the map, forgotten once it is older than CACHE:
-        only the live map is kept (settled point 14). How many were forgotten."""
+        only the live map is kept. How many were forgotten."""
         mapped = {entry['user'] for entry in engine.load()['map'].values()}
         users = self.groups['users']
-        gone = [user for user, known in users.items() if user not in mapped and now - known.get('at', 0) >= CACHE]
+        gone = [user for user, known in users.items() if user not in mapped and due(known.get('at', 0), now, CACHE)]
         for user in gone:
             del users[user]
         if gone:
@@ -717,6 +784,24 @@ class Collector:
         with engine.locked():
             self.write_tables(self.load())
         self.sources.save()
+
+    def take(self, held):
+        """What came while the start waited (hold), applied in the order it came, each batch judged at the time it
+        came, by the clock as it is now."""
+        for came, datagrams in held:
+            try:
+                self.receive(datagrams, time.time() - (time.monotonic() - came))
+            except Exception:                                            # noqa: BLE001
+                log('error: ' + traceback.format_exc().strip().splitlines()[-1], syslog.LOG_ERR)
+
+    def finish(self):
+        """At the end, what syslog-ng handed over already is applied: no one sends it again."""
+        until = time.monotonic() + LAST
+        while time.monotonic() < until:
+            datagrams = self.drain()
+            if not datagrams:
+                break
+            self.receive(datagrams, time.time())
 
     def loop(self):
         last_save = last_prune = 0.0
@@ -735,15 +820,19 @@ class Collector:
                     self.receive(datagrams, now)
                 self.poll(now)
                 self.answers(now)
-                if now - last_save >= 10:
+                if due(last_save, now, 10):
                     self.sources.save()
                     last_save = now
-                if now - last_prune >= REFRESH:
+                if due(last_prune, now, REFRESH):
                     self.prune_groups(now)
                     last_prune = now
             except Exception:                                            # noqa: BLE001
                 log('error: ' + traceback.format_exc().strip().splitlines()[-1], syslog.LOG_ERR)
                 time.sleep(1)
+        try:
+            self.finish()
+        except Exception:                                                # noqa: BLE001
+            log('error: ' + traceback.format_exc().strip().splitlines()[-1], syslog.LOG_ERR)
         self.sources.save()
 
 
@@ -761,22 +850,31 @@ def main(argv):
         print(ORIGIN, file=sys.stderr)
         return 2
     syslog.openlog('useridentity', syslog.LOG_PID, syslog.LOG_DAEMON)
-    log(ORIGIN)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     os.makedirs(engine.STATE, mode=0o750, exist_ok=True)
-    collector = Collector()
-    collector.open()
-    log('started: %d domain controller(s) named, RADIUS accounting %s, captive portal %s, %d group table(s), '
-        '%d user table(s)' % (len(collector.conf['dcs']), 'on' if collector.conf['radius'] else 'off',
-                              'on' if collector.conf['portal'] else 'off', len(collector.conf['groups']),
-                              len(collector.conf['users'])))
+    sock, collector = listen(SOCKET), None
     try:
+        held = hold(sock)
+        if not running:
+            return 0
+        # not before: early in the boot no syslog-ng runs that could take it
+        log(ORIGIN)
+        collector = Collector()
+        collector.open(sock)
+        log('started: %d domain controller(s) named, RADIUS accounting %s, captive portal %s, %d group table(s), '
+            '%d user table(s)' % (len(collector.conf['dcs']), 'on' if collector.conf['radius'] else 'off',
+                                  'on' if collector.conf['portal'] else 'off', len(collector.conf['groups']),
+                                  len(collector.conf['users'])))
         collector.start(time.time())
+        collector.take(held)
         collector.loop()
     finally:
-        collector.close()
-        log('stopped')
+        if collector is None:
+            leave(sock, SOCKET)
+        else:
+            collector.close()
+            log('stopped')
     return 0
 
 

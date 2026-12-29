@@ -24,8 +24,8 @@
                 <Required>Y</Required>
                 <Default>0</Default>
             </enabled>
-            <!-- The domain controllers that send their logon events: pf lets these alone in (settled
-                 points 1 and 3). IPv4: syslog-ng's source listens on 127.0.0.1. -->
+            <!-- The domain controllers that send their logon events: pf lets these alone in.
+                 IPv4: syslog-ng's source listens on 127.0.0.1. -->
             <domain_controllers type="NetworkField">
                 <Required>N</Required>
                 <AsList>Y</AsList>
@@ -50,7 +50,7 @@
                 <MaximumValue>65535</MaximumValue>
                 <ValidationMessage>A port from 1 to 65535.</ValidationMessage>
             </port>
-            <!-- The sources beside the domain controllers (the plan's top-03), off until the owner turns
+            <!-- The sources beside the domain controllers, off until the owner turns
                  them on: the accounting os-freeradius writes, and the captive portal's sessions. -->
             <radius type="BooleanField">
                 <Required>Y</Required>
@@ -71,7 +71,7 @@
                 <Required>Y</Required>
                 <Default>0</Default>
             </portal>
-            <!-- syslog-ng's source on 127.0.0.1 (phase 0's A0: 5140 is os-xgs-npu's, 5141 free) -->
+            <!-- syslog-ng's source on 127.0.0.1 (5140 is os-xgs-npu's, 5141 free) -->
             <local_port type="IntegerField">
                 <Required>Y</Required>
                 <Default>5141</Default>
@@ -79,7 +79,7 @@
                 <MaximumValue>65535</MaximumValue>
                 <ValidationMessage>A port from 1024 to 65535.</ValidationMessage>
             </local_port>
-            <!-- The groups: an LDAP entry of System: Access: Servers (settled point 11) -->
+            <!-- The groups: an LDAP entry of System: Access: Servers -->
             <ldap_server type="AuthenticationServerField">
                 <Required>N</Required>
                 <BlankDesc>None</BlankDesc>
@@ -91,7 +91,7 @@
                 <Required>Y</Required>
                 <Default>1</Default>
             </nested>
-            <!-- Minutes a mapping lives with no event: 8 hours (settled point 7) until the lab's A5. -->
+            <!-- Minutes a mapping lives with no event: 8 hours. -->
             <lifetime type="IntegerField">
                 <Required>Y</Required>
                 <Default>480</Default>
@@ -123,7 +123,7 @@
                 <MaskPerItem>Y</MaskPerItem>
                 <ValidationMessage>User names, one each, as the domain writes them.</ValidationMessage>
             </ignore_users>
-            <!-- Privacy (settled point 14): counts, not names, in the system log; no history kept. -->
+            <!-- Privacy: counts, not names, in the system log; no history kept. -->
             <log_names type="BooleanField">
                 <Required>Y</Required>
                 <Default>0</Default>
@@ -135,7 +135,7 @@
                 <MaximumValue>365</MaximumValue>
                 <ValidationMessage>Days, from 0 to 365.</ValidationMessage>
             </history_days>
-            <!-- Alerts (settled point 13): a domain controller silent this many minutes; 0 is none -->
+            <!-- Alerts: a domain controller silent this many minutes; 0 is none -->
             <alert_silent type="IntegerField">
                 <Required>Y</Required>
                 <Default>0</Default>
@@ -153,8 +153,8 @@
                 <Mask>/^[0-9a-fA-F,-]{0,8000}$/</Mask>
             </cut_added>
         </general>
-        <!-- A table for each group row (settled point 5) - its alias proposed from the group's name,
-             editable - and for each user named (settled point 6). -->
+        <!-- A table for each group row - its alias proposed from the group's name,
+             editable - and for each user named. -->
         <groups>
             <group type="ArrayField">
                 <enabled type="BooleanField">

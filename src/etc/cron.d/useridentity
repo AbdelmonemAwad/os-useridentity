@@ -9,7 +9,7 @@
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
-# Every minute (the plan's cron item): the mappings whose lifetime ended taken out, the MAC check, and
+# Every minute: the mappings whose lifetime ended taken out, the MAC check, and
 # every table of User Identity's made again from the map - whether the collector runs or not - with
 # the history and the alerts kept as long as they should be (expire.py). Off, it finds an empty map and
 # exits.

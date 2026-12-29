@@ -8,8 +8,8 @@
 # produces with this file or any part of it as its input. Each such work keeps these lines and the
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
-"""ldap_groups.py against a stand-in of ldap3 that answers as the lab's domain controller did (phase
-0's A3) - and, where ldap3 itself is installed (checks.yml installs 2.9.1, OPNsense 26.7's), against
+"""ldap_groups.py against a stand-in of ldap3 that answers as the first lab's domain controller did
+- and, where ldap3 itself is installed (checks.yml installs 2.9.1, OPNsense 26.7's), against
 its own constructors: what is asked, how, and what is made of the answers.
 
 What is checked: the filter's escaping - a user's name from an event and a group's DN can hold any of
@@ -229,9 +229,30 @@ check('group: by its name, under the base DN', directory.group('G-Staff'), STAFF
 check('group: its filter, the name escaped', [c[2] for c in module.calls if c[0] == 'search'][-1],
       '(&' + ldap_groups.GROUP_CLASSES + '(|(cn=G-Staff)(sAMAccountName=G-Staff)))')
 module.calls.clear()
-check('group: asked once a connection', (directory.group('G-Staff'), module.calls), (STAFF, []))
+check('group: not asked again right after', (directory.group('G-Staff'), module.calls), (STAFF, []))
 check('group: a DN taken as it is, nothing asked', (directory.group(SALES), module.calls), (SALES, []))
 check('group: one that is not there', directory.group('G-Nowhere'), None)
+# a connection stays open for days: a group made in the directory after it was asked of, renamed or taken away, is
+# seen once what was said of it is old
+held = dict(DIRECTORY)
+module = standin(held)
+directory = ldap_groups.Directory(ENTRY, ldap3=module)
+directory.connect()
+first = (directory.group('G-Staff'), directory.group('G-Later'))
+held['CN=G-Later,CN=Users,DC=example,DC=test'] = {'cn': 'G-Later', 'sAMAccountName': 'G-Later', 'objectClass': 'group'}
+del held[STAFF]
+module.calls.clear()
+real, later = ldap_groups.time, ldap_groups.KEPT - 30
+ldap_groups.time = types.SimpleNamespace(monotonic=lambda: real.monotonic() + later)
+try:
+    kept = (directory.group('G-Staff'), directory.group('G-Later'), module.calls[:])
+    later = ldap_groups.KEPT + 1
+    again = (directory.group('G-Staff'), directory.group('G-Later'))
+finally:
+    ldap_groups.time = real
+check('group: its answer kept for five minutes, one that is not there too', (first, kept), ((STAFF, None), (STAFF, None, [])))
+check('group: then asked again - one made since found, one taken away since no longer', again,
+      (None, 'CN=G-Later,CN=Users,DC=example,DC=test'))
 
 # membership
 module = standin(DIRECTORY)

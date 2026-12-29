@@ -14,8 +14,8 @@
 a space, and the line NXLog CE sent - an event of the Windows Security log as JSON (im_msvistalog and
 xm_json's to_json()), with or without a syslog header before it.
 
-Two events map an address to a user, as phase 0's lab saw them arrive from a Windows Server 2025
-domain controller (its A2):
+Two events map an address to a user, as the first lab saw them arrive from a Windows Server 2025
+domain controller:
 
   4768  a ticket-granting ticket issued (Status 0x0): the user, and the address the client asked
         from, IpAddress, written ::ffff:a.b.c.d for IPv4. A logon gives one, 1.5 to 2.4 s after it,
@@ -33,7 +33,7 @@ address. Every other event is counted by its ID and goes no further.
                                       for the other sources' events too (sources/radius.py, portal.py)
 
 Refused, each counted on the page by its reason: a line that is not JSON; a ticket not issued; a
-ticket issued with no pre-authentication (PreAuthType 0 - phase 0's lab saw 2 on every user's), which any
+ticket issued with no pre-authentication (PreAuthType 0 - the first lab saw 2 on every user's), which any
 machine can ask for an account that does not require it, from its own address; a computer account (its name ends with $ - every logon through a task or runas gives one first); an
 account that is not a domain user (its SID is not S-1-5-21-..., as SYSTEM, ANONYMOUS LOGON and the
 virtual accounts); no address, or one that is no client's (loopback, link-local, multicast,

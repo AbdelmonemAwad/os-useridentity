@@ -17,8 +17,9 @@
  * OPNsense starts a plugin's daemons from rc.bootup through plugins_configure('bootup'), which calls
  * the 'bootup' tasks a plugin returns from its _configure() - an rc.conf.d switch alone is read by
  * nothing at boot (os-fanctl, measured on two appliances). So the start is here, guarded by the one
- * setting that decides it: enabled, off by default. Settings are read out of $config, not through the
- * model, as os-appcontrol's hook reads its own.
+ * setting that decides it: enabled, off by default. It comes last in the boot; a collector started early
+ * in it (rc.syshook.d/early/60-useridentity) waits for it and goes on. Settings are read out of $config, not
+ * through the model, as os-appcontrol's hook reads its own.
  */
 
 /* selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json */
@@ -62,12 +63,12 @@ function useridentity_enabled()
 function useridentity_firewall($fw)
 {
     /*
-     * The receiving end (settled point 1): an "rdr pass" on each chosen interface, from each domain
+     * The receiving end: an "rdr pass" on each chosen interface, from each domain
      * controller named in Settings and from no other address, TCP to the firewall's own addresses on the
      * port Settings gives (514 by default), to syslog-ng's source of the plugin's on 127.0.0.1 - the way
      * os-xgs-npu lets the coprocessor's log in. syslog-ng cannot listen on an interface's address: it
      * starts before the interfaces have them, and one source that cannot bind stops it whole. The
-     * redirect is the gate (settled point 3): a line from any other machine never reaches the source.
+     * redirect is the gate: a line from any other machine never reaches the source.
      *
      * Registered only while the source is there (syslogng.py's syslog.json), and to the port it is on,
      * so no line is sent to a port another program holds. IPv4 alone: the source listens on 127.0.0.1.

@@ -9,7 +9,7 @@
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""The captive portal's sessions as a source (the plan's top-03): who logged on to the portal from which
+"""The captive portal's sessions as a source: who logged on to the portal from which
 address, read from the portal's own database the way its own API reads it - OPNsense core's
 captiveportal lib/db.py, list_clients(): the sessions of cp_clients not deleted, and the roaming
 addresses of each in cp_client_ips - and read-only, as os-xgs-npu's cp_users.py reads it every two

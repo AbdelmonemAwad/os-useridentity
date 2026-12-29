@@ -9,12 +9,12 @@
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""RADIUS accounting as a source (the plan's top-03): the accounting records os-freeradius writes,
+"""RADIUS accounting as a source: the accounting records os-freeradius writes,
 read as they are written.
 
 os-freeradius sends every Accounting-Request through FreeRADIUS's detail module, which appends it to
 /var/log/radacct/<client>/detail-YYYYMMDD - <client> the address the request came from, one file a
-day, 0600 root:freeradius, written in the second the request comes (phase 0's A9: os-freeradius
+day, 0600 root:freeradius, written in the second the request comes (os-freeradius
 1.10.3 with freeradius3 3.2.10, on the second XGS 3300). A record is a line with the time, then one
 attribute a line, each after a tab, then an empty line:
 
@@ -448,9 +448,10 @@ class Accounting:
             self.dirty = True
 
     def save(self, now=None, force=False):
-        """radius.json written when something changed: at most every SAVE_EVERY seconds, or now when forced."""
+        """radius.json written when something changed: at most every SAVE_EVERY seconds, or now when forced - or
+        when the clock was set back since it was written."""
         now = time.time() if now is None else now
-        if self.dirty and (force or now - self.saved_at >= SAVE_EVERY):
+        if self.dirty and (force or not 0 <= now - self.saved_at < SAVE_EVERY):
             engine.write_json(self.path, {'files': self.files, 'sessions': self.sessions}, mode=0o640)
             self.dirty = False
             self.saved_at = now

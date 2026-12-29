@@ -123,7 +123,7 @@
         }
 
         /*
-         * Four cards (the plan's): the users present, the group tables and the directory, the domain
+         * Four cards: the users present, the group tables and the directory, the domain
          * controllers heard, and the last event with what was set aside.
          */
         function draw(data) {
@@ -257,13 +257,13 @@
             };
         }
 
-        /* NXLog CE's configuration for a domain controller (settled point 2), as phase 0's lab ran it:
+        /* NXLog CE's configuration for a domain controller, as the first lab ran it:
            the two events that map, as JSON over TCP, to the first chosen interface's address - with each
            event's time sent as seconds since 1970 (integer() gives NXLog's own count, microseconds in
            UTC), so a domain controller in another time zone is read right, and without the event's long
            text (delete($Message)), which nothing here reads and which made half of each line. Not
-           DateFormat: NXLog CE 3.2 refuses it and does not start ("Invalid keyword: DateFormat", phase
-           1's lab); integer() it runs, and with the domain controller four hours ahead of UTC the
+           DateFormat: NXLog CE 3.2 refuses it and does not start ("Invalid keyword: DateFormat", the first lab);
+           integer() it runs, and with the domain controller four hours ahead of UTC the
            number it sent was still UTC's. */
         function nxlog(data) {
             const first = (data.listen || []).filter(function (l) { return l.address; })[0];
@@ -604,14 +604,16 @@
             const go = function () {
                 ajaxCall('/api/useridentity/service/reconfigure', {}, function (data) {
                     done();
+                    const ok = !!data && data.status === 'ok';
                     let lines = (data && data.changes ? data.changes : []).concat(data && data.notes ? data.notes : [])
                         .concat(data && data.errors ? data.errors : []);
                     const source = data && data.source ? data.source : null;
                     if (source && !source.written && data.enabled) {
                         lines.push("{{ lang._('Not receiving: syslog-ng\'s source is not written.') }}" + (source.reason ? ' ' + source.reason : ''));
                     }
-                    $result.attr('class', data && data.status === 'ok' ? 'text-muted' : 'alert alert-danger')
-                        .text(plain(lines.length ? lines.join(' · ') : "{{ lang._('Nothing to change in aliases.') }}")).show();
+                    $result.attr('class', ok ? 'text-muted' : 'alert alert-danger')
+                        .text(plain(lines.length ? lines.join(' · ') : (ok ? "{{ lang._('Nothing to change in aliases.') }}" :
+                            "{{ lang._('No answer could be read.') }}"))).show();
                     refresh();
                     $('#grid-map').bootgrid('reload');
                     $('#grid-sources').bootgrid('reload');
@@ -650,8 +652,13 @@
                         return;
                     }
                     $button.prop('disabled', true);
-                    ajaxCall('/api/useridentity/service/flush', {}, function () {
+                    ajaxCall('/api/useridentity/service/flush', {}, function (data) {
                         $button.prop('disabled', false);
+                        /* done where the answer holds no error: a config.xml that cannot be read, a map that cannot
+                           be saved or a table pf did not empty leaves what the answer says */
+                        const errors = data && Array.isArray(data.errors) ? data.errors :
+                            [(data && data.error) || "{{ lang._('No answer could be read.') }}"];
+                        $('#ui-flush-result').text(plain(errors.join(' · '))).toggle(errors.length > 0);
                         refresh();
                         $('#grid-map').bootgrid('reload');
                     });
@@ -719,6 +726,7 @@
             </span>
             <span class="text-muted">{{ lang._('Each address with the user a source last saw on it.') }}</span>
         </div>
+        <div id="ui-flush-result" class="alert alert-danger" role="alert" style="display: none; margin: 10px 15px;"></div>
         <div class="hidden text-muted ui-note" data-for="help_for_users">
             {{ lang._('Each address with the user a source last saw on it: a domain controller, RADIUS accounting or the captive portal. The latest logon wins: an address another user was seen on within the lifetime is shown as shared - a terminal server, or a runas on a client while someone sits at its screen - and as a clash when two sources gave it to two users. A RADIUS or portal session that lost its address to a later logon does not take it back; a clash that lasts - one account that many share on one source, each user\'s own on the other - ends with that account in Ignore users. A RADIUS Stop and the end of a portal session end a mapping at once, unless another session of the same user holds the address or it was renewed since; a domain controller says nothing at a logoff: its mappings end at the end of their lifetime, when another device takes the address, or when forgotten here.') }}
         </div>

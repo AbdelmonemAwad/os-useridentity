@@ -11,7 +11,7 @@
  * BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
  * rewording these lines, or presenting such a work without them, infringes the author's copyright.
  *
- * The aliases behind User Identity's pf tables (settled point 4): of type External, written in
+ * The aliases behind User Identity's pf tables: of type External, written in
  * config.xml through OPNsense's own Alias model, as os-blocklists and os-appcontrol write theirs - the
  * kind Firewall: Rules offers in a rule's source and destination, and the kind os-xgs-npu's
  * lists_cut.py can find, which resolves XGS: Settings' cut list from config.xml. No Expire: the plugin
@@ -19,9 +19,9 @@
  *
  * The aliases this plugin owns are named uid_ and described 'User Identity: '; any other is the
  * owner's and is never touched, whatever its name. One for each group row and each user row switched
- * on, by the alias name the row gives (settled points 5 and 6), while the plugin is on.
+ * on, by the alias name the row gives, while the plugin is on.
  *
- * Where os-xgs-npu is installed its cut list holds them (settled point 9): an address that joins one
+ * Where os-xgs-npu is installed its cut list holds them: an address that joins one
  * of these tables has its open connections cut at lists_cut.py's next minute, in hardware first. The
  * owner's own entries there are kept as they are; the plugin's aliases no longer wanted leave it.
  */
@@ -63,7 +63,7 @@ class Aliases
     }
 
     /**
-     * The alias name proposed for a group or a user row (settled point 5): $prefix and the name with
+     * The alias name proposed for a group or a user row: $prefix and the name with
      * every character but letters, digits and _ made _, at most 31 characters as OPNsense allows
      * (AliasNameField); a name with letters that are not Latin, or too long to keep, ends with _ and six
      * hex digits of its SHA-1, so it stays its own. One in $taken gets _2, _3 and on.

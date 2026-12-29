@@ -110,7 +110,7 @@ gives, none by default.
 
 ## How a logon becomes a table
 
-The design is phase 0's, settled on 2026-11-17 by the plan, the new-plugin standard and a lab with a
+The design was settled on 2026-11-17, after a lab with a
 Windows Server 2025 domain controller, a Windows 11 client and NXLog CE on the second XGS 3300 -
 NXLog's and the domain controller's behaviour, not this plugin's:
 
@@ -120,7 +120,7 @@ NXLog's and the domain controller's behaviour, not this plugin's:
   to (514 by default) to that source - os-xgs-npu's way for the coprocessor's log. Never a port the
   firewall itself serves - SSH, DNS, the web GUI on 80, 443 or its own port - which the domain
   controllers would then no longer reach: Settings refuses one, and no redirect is registered on one the
-  web GUI or SSH is moved to afterwards. The redirect is the gate: phase 0's lab saw a line from a
+  web GUI or SSH is moved to afterwards. The redirect is the gate: the first lab saw a line from a
   machine that is no domain controller arrive as easily, so the plugin reads only what the named
   addresses send, and syslog-ng's source is reached by nothing else from the network. syslog-ng cannot
   listen on an interface's address, and one source that cannot bind stops it whole, with every log of
@@ -129,6 +129,19 @@ NXLog's and the domain controller's behaviour, not this plugin's:
   not restarted, since the refusal may be another file's. When it is not written the page says why, and
   no redirect is registered. The lines go to no log file: syslog-ng hands each to the plugin's collector, over a
   socket, with the address it came from;
+- **what waits for the collector** - it applies the lines a batch at a time, and those that come meanwhile
+  wait in the socket: 1 MB of them, some 800 lines. FreeBSD's own 16 KB would hold a dozen, and syslog-ng
+  drops what finds no room and says nothing. While the socket is not there - the collector restarted, a
+  few seconds - syslog-ng keeps the lines, looks for it each second, with two errors in the system log each
+  time, and hands them over once it is back; so the collector opens it before anything else, and applies
+  what was handed over already before it ends. A line longer than 8192 bytes, the longest FreeBSD takes at
+  once, is cut there and counted as not readable: the lab's longest was under 4,000;
+- **at boot** - OPNsense starts syslog-ng before the interfaces have their addresses, and the services of its
+  plugins last. A hook of the boot, `rc.syshook.d/early/60-useridentity`, starts the collector before both: its
+  socket is there for the first line, what comes is kept, and nothing is mapped, no table written and no
+  directory asked before the boot's own start of it, with each line then judged by when it came. Where the
+  firewall starts with a configuration that has the plugin off - an older one restored, or the defaults -
+  the hook takes syslog-ng's source away: nothing would read its lines;
 - **what maps** - a ticket issued (4768, Status 0x0), its address written `::ffff:a.b.c.d` for IPv4,
   comes 1.5 to 2.4 seconds after a logon, and again at an unlock; network logons to the domain
   controller (4624) renew an idle session - in the lab's idle hour, 37 lines about the user in six
@@ -153,7 +166,8 @@ NXLog's and the domain controller's behaviour, not this plugin's:
   forgotten on the page;
 - **the groups** - asked when a user is first seen and again after 15 minutes, in a thread of their
   own, so a directory slow to answer never holds the events back; the user's addresses join its own
-  table at once and its groups' when the directory answers. Windows Server 2025 refuses a simple bind
+  table at once and its groups' when the directory answers. A group made, moved or renamed in the directory
+  is seen with the same question. Windows Server 2025 refuses a simple bind
   in the clear: the entry of System: Access: Servers must use StartTLS or SSL, with the domain's
   certificate authority in System: Trust and the domain controller named as its certificate names it -
   the plugin checks the certificate and the name as OPNsense's own connector does, with its own CA file.
@@ -167,14 +181,14 @@ NXLog's and the domain controller's behaviour, not this plugin's:
 
 ## RADIUS and the captive portal
 
-The plan's second part, top-03: sources beside the domain controllers, each off until Settings turns
+Sources beside the domain controllers, each off until Settings turns
 it on, read by the same collector and judged as the domain controllers' events are - the firewall's own
 addresses, a domain controller's, Never map's and the users of Ignore users map nothing - with the
 user's groups asked of the same directory, whichever source mapped it:
 
 - **RADIUS accounting** - os-freeradius sends every Accounting-Request through FreeRADIUS's detail
   module, which appends it to `/var/log/radacct/<client>/detail-YYYYMMDD`, one file a day, 0600
-  root:freeradius, in the second the request comes (phase 0's A9: os-freeradius 1.10.3, freeradius3
+  root:freeradius, in the second the request comes (os-freeradius 1.10.3, freeradius3
   3.2.10). The collector reads what is written each second, as root - only the files of the days a
   record within the lifetime can be in, since nothing takes the older ones away - and goes on where it
   stopped after a restart (`radius.json`, written at most every ten seconds and when it stops). A NAS,
@@ -238,7 +252,7 @@ user's groups asked of the same directory, whichever source mapped it:
 
 ## A rule's gateway by user
 
-The plan's third part, top-07, with os-appcontrol's fourth: the devices of a group or a user sent by a
+With os-appcontrol's part of the same kind: the devices of a group or a user sent by a
 gateway of their own - OPNsense's policy routing, a rule of Firewall: Rules with a Gateway. The plugin
 writes no such rule: its tables are aliases, and a rule names them like any other.
 
@@ -253,7 +267,7 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   until they end or, with os-xgs-npu, until XGS: Settings cuts them within a minute (the first part's
   cut) and they start again by the rule's gateway. A logoff, or a mapping's end: nothing is cut - what
   the rule sent by its gateway keeps it until it ends, and the address's new connections take the main
-  route (the first part's settled point 9: only joining cuts).
+  route (only joining cuts).
 - **in hardware** - where os-xgs-npu offloads a connection, its driver keeps the rule's gateway since
   os-xgs-npu #1184, measured there on the second XGS 3300 on 2026-11-17 (2.38 GB by the rule's gateway,
   none by the main route), and with this plugin's rules there on 2026-11-29 ([What is
@@ -298,8 +312,8 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
   2026-11-20, and a portal zone as a source, with its clash with a domain controller, on 2026-11-29
   ([What is tested](#what-is-tested)); that portal session was one the portal allowed itself, since no
   local test account was made.
-- **TLS from the domain controllers** - phase 0's report offered TLS with a client certificate for each
-  domain controller as an option, and no part of the plan has taken it up. Today the redirect from the
+- **TLS from the domain controllers** - TLS with a client certificate for each
+  domain controller is possible, and is not built. Today the redirect from the
   named addresses is the gate; a machine on a domain controller's own segment that spoofs its address
   could still send a line.
 - **another RADIUS server read directly** - only os-freeradius's accounting, on the firewall: another
@@ -339,7 +353,7 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
 
 On 2026-11-18, from the first part's branch ([#1](https://github.com/AbdelmonemAwad/os-useridentity/pull/1)), away from an appliance - the checks, run under Python 3.14 and PHP 8.5:
 
-- **the domain controllers' lines** - `tools/test-events.py`, 103 checks: the 25 lines of phase 0's lab
+- **the domain controllers' lines** - `tools/test-events.py`, 103 checks: the 25 lines of the first lab
   (A2, A6, A4) in `tools/fixtures/lab-events.txt`, every address made a documentation one, every name an
   example, each read as the lab saw it - tickets and network logons map, computer accounts, SYSTEM and
   the virtual accounts, a logon with no address, a logoff and a service ticket do not - and lines made
@@ -399,6 +413,9 @@ On 2026-11-18, from the first part's branch ([#1](https://github.com/AbdelmonemA
   scripts, `place-menu.sh` and the rc script in a temporary root: every file laid down with its mode and
   taken away, the menu at XGS 60 or under Firewall, nothing copied with a syntax error, syslog-ng's
   source taken away by every removal, nothing done by the old package in an upgrade;
+- **how a release is laid down** (2026-12-27) - `tools/test-copy-files.py`, 41 checks: each file whole, by a
+  rename, and none of them where the disk has no room for all; the release keys it holds and no other; and what
+  the package's removal takes of a release installed over it;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
 - **the strings** - `tools/check-strings.py`: each of the 150 strings the GUI shows is in `source.json`;
   35 have their Arabic in opnsense-arabic already, the other 115 wait for it there;
@@ -466,7 +483,7 @@ On 2026-11-19, the second part, from its branch ([#2](https://github.com/Abdelmo
 Python 3.14, PHP 8.5 and node 24, every one of the first part's with them:
 
 - **RADIUS accounting and the captive portal** - `tools/test-sources.py`, 71 checks: the three records
-  phase 0's lab had FreeRADIUS write for its A9 (Start, Interim-Update, Stop, in
+  the first lab had FreeRADIUS write (Start, Interim-Update, Stop, in
   `tools/fixtures/radacct-detail.txt`, the address a documentation one) and records made from them -
   the detail file's quoting, a record still being written left for the next reading, the record's time
   (Timestamp less Acct-Delay-Time, or its first line), each status by name and by number, what is
@@ -729,6 +746,53 @@ the XGS 136; the lab's real test domain on the XGS 136 - its controller sits beh
 the install and removal on a plain OPNsense - its lab VM was not started; and the page in a
 browser (the pictures, taken with the others).
 
+On 2026-12-27, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and node, every one of
+those above with them:
+
+- **the service** - `tools/test-service.py`, 165 checks now: syslog-ng's source with room for the lines that
+  wait and the cut of one too long, and syslog-ng restarted by the next Apply when it does not listen on the
+  source yet; the service run whole early in a boot - a line that comes kept, nothing mapped and no table
+  asked of pf until the boot is over, then mapped - and stopped then and before; a line kept for twenty minutes
+  judged by when it came; a line waiting at the end applied; config.xml empty, half written, or saved while it
+  is read - the settings, the tables and RADIUS's sessions of before kept until it can be read whole; and the
+  clock set back an hour - RADIUS, the portal, the directory and the firewall's addresses read on at once
+  (`tools/test-sources.py`, 101 checks, has radius.json written then too);
+- **the installation** - `tools/test-install.py`, 49 checks now: the hook of the boot with syslog-ng's source
+  there and not, the plugin on, off, and config.xml not readable; the mark the collector waits by, left by the
+  early start alone and taken away by any other start and by a stop;
+- **the directory** - `tools/test-ldap.py`, 46 checks now: a group made after it was asked of, and one taken
+  away, seen once the answer is five minutes old;
+- **the aliases** - `tools/test-aliases.php`, 48 checks now: config.xml locked before anything of it is read,
+  so a change saved meanwhile on another page is not written over;
+- **the page** - `tools/test-mvc.php`, 55 checks, and `tools/test-page.js`, 56: a step of Apply that was not done -
+  syslog-ng not restarted, the filter not reloaded, the collector not started - an answer that did not come, and
+  a Forget every mapping that was not done, each said; a row saved with no alias name, the rows read under
+  OPNsense's lock first;
+- **the strings** - `tools/check-strings.py`: each of the 224 the GUI shows is in `source.json`, and every one
+  has its Arabic in opnsense-arabic.
+
+That FreeBSD 15.1 keeps 16 KB for a socket such as this one, and that syslog-ng 4.13 drops what finds no room
+and sends a line too long again and again, was read in their sources first.
+
+On the XGS 136 on 2026-12-29, with OPNsense 26.7.11, 1.0.3 first and then that branch. The lines were sent to
+syslog-ng's source from the box itself, so each is counted and refused and maps nobody:
+
+| | 1.0.3 | that branch |
+|---|---|---|
+| a boot, with ten lines of 1,300 bytes a second from its early hooks on, for 90 seconds | 820 taken by syslog-ng, 752 counted by the collector, 14 error lines about its socket | 820 taken, 820 counted, no error line |
+| 500 lines at once | 123 counted | 500 counted |
+| a line of 9,000 bytes, and a short one behind it | neither counted, and of 500 lines after OPNsense's restart of the log service, which only has syslog-ng read its configuration again, none | both counted |
+| that branch installed over a collection that stood still for such a line | | 500 of the next 500 counted |
+| a boot with the plugin off in `config.xml` and its source left | two error lines a second for as long as it ran, port 5141 of 127.0.0.1 open | the source taken away, the port closed, no error line |
+| lines of 1,300 bytes the socket holds | 12, FreeBSD's own size | 796, with 1 MB |
+| six Applies that change an alias, each while another process saves 40 changes to `config.xml` | 3 or 4 of the 40 lost each time | none lost |
+
+config.xml while OPNsense saves it - emptied first, written when the new text is built - in the checks, not on
+a firewall: `tools/test-aliases.php` with what names an alias read from the configuration OPNsense
+holds, never from the file; `tools/test-install.py` with both removals waiting for a config.xml that
+has its end before they take a table for one whose alias is gone; and `tools/test-config-read.py`, 4 checks, for
+the rules with a gateway.
+
 The strings, in main's checks of 2026-12-21 (`tools/check-strings.py`): each of the 219 the GUI shows
 is in `source.json`, and every one has its Arabic in opnsense-arabic.
 
@@ -748,7 +812,8 @@ It checks the PHP with `php -l` and the Python with `py_compile` before anything
 `src/` onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS with os-xgs-npu, Firewall
 without), and does what the page's Apply does. Nothing is mapped until it is on, with domain
 controllers named in Settings, a directory chosen and group or user rows given. Safe to run again: the
-settings in config.xml are kept. No package is needed beside it: py-ldap3 is part of OPNsense's core.
+settings in config.xml are kept, and where the disk has no room for the new files, the ones before stay as
+they were. No package is needed beside it: py-ldap3 is part of OPNsense's core.
 
 Then, on each domain controller: NXLog Community Edition, with the configuration that Sources' NXLog
 configuration button gives. For RADIUS accounting: os-freeradius, each NAS a client of it with its
@@ -803,9 +868,11 @@ update, the firewall short of memory or room - is no failure: every part stays a
 a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
 with the library still left out, has failed.
 
-The self-checks of all the plugins installed look one after another, never all at once. The record of the
-last one is `/var/db/os-useridentity/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
-behaves with real traffic.
+The self-checks of all the plugins installed look one after another, so that they do not load the firewall
+together; one that has waited half an hour for its turn looks all the same. The record of the
+last one is `/var/db/os-useridentity/selfcheck.json`. It cannot see what no file and no command shows - how OPNsense
+behaves with real traffic - which os-xgs-npu's behaviour tests look at on a lab appliance before a release
+reaches anyone.
 
 <!-- selfcheck: end -->
 
