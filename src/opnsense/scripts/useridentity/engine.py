@@ -11,7 +11,7 @@
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
 """The live map: which user each address belongs to, kept in /var/db/os-useridentity/map.json, and
-the pf tables that follow from it. Only the live map is kept (settled point 14); what came before is
+the pf tables that follow from it. Only the live map is kept; what came before is
 written down only when Settings keeps a history.
 
 An address's entry:
@@ -27,7 +27,7 @@ An address's entry:
     others   {user: last} the other users an event put on it within the lifetime - shared when any
     via      {user: kind} the source each of the others came from - a clash when one is not kind
 
-The rules (settled points 7 and 8, and the plan's top-03 for the sources beside the domain controllers):
+The rules (those of the sources beside the domain controllers too):
 
 - join: an address not in the map is mapped to the event's user;
 - renew: an event of the same user moves last and expires on, whichever source it came from;
@@ -294,7 +294,7 @@ def forget_ignored(state, ignore):
 
 
 def check_macs(state, macs):
-    """The MAC check (settled point 7): an address whose MAC in the firewall's ARP or NDP table is not
+    """The MAC check: an address whose MAC in the firewall's ARP or NDP table is not
     the one it had leaves the map - another device has it; one with no MAC yet takes the one there.
     An address the table does not hold - behind a router, or quiet - is left as it is, and so is one a
     captive portal session gave last: the portal lets that address through for as long as it holds the
@@ -341,7 +341,7 @@ def tables(state, groups, conf, present):
 
 
 def summary(changes, names=False):
-    """One line for the system log: counts, or with names when Settings says so (settled point 14)."""
+    """One line for the system log: counts, or with names when Settings says so."""
     counts = {}
     for change, _, _ in changes:
         counts[change] = counts.get(change, 0) + 1

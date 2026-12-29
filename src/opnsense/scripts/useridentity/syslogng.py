@@ -10,7 +10,7 @@
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""The receiving end (settled point 1): OPNsense's own syslog-ng, with a source of the plugin's on
+"""The receiving end: OPNsense's own syslog-ng, with a source of the plugin's on
 127.0.0.1 that the domain controllers' lines reach through the pf redirect the firewall hook registers
 - os-xgs-npu's way for the coprocessor's log - and from it to the collector's socket. A file of
 syslog-ng's include directory, /usr/local/etc/syslog-ng.conf.d/useridentity.conf, which OPNsense's
@@ -59,14 +59,18 @@ TEMPLATE = '''# os-useridentity: the domain controllers' logon events (scripts/u
 # this file, and takes it away when the plugin is off). pf redirects port %(port)d of the chosen
 # interfaces, from the named domain controllers alone, to this source; each line goes to the
 # collector as "$SOURCEIP $MSG", and to no log file. The collector's socket is opened again one
-# second after the collector is back, not after syslog-ng's 60.
+# second after the collector is back, not after syslog-ng's 60. What the collector has not read yet
+# waits in this end's send buffer: 1 MB of it, some 800 lines, for FreeBSD's own 16 KB hold a dozen,
+# and syslog-ng drops what finds no room. A line is cut at 8192 bytes, the longest datagram FreeBSD
+# takes: a longer one would be sent again and again, with every line after it waiting.
 source s_useridentity {
     network(ip("127.0.0.1") port(%(local)d) transport("tcp") flags(no-parse) log-msg-size(65536)
             max-connections(64));
 };
 
 destination d_useridentity {
-    unix-dgram("%(socket)s" template("${SOURCEIP} ${MSG}") time-reopen(1));
+    unix-dgram("%(socket)s" template("${SOURCEIP} ${MSG}") time-reopen(1)
+               so-sndbuf(1048576) truncate-size(8192));
 };
 
 log {
@@ -158,6 +162,8 @@ def apply(conf=None, path=None, status_path=None, run=None, now=None):
         out['held_by'] = others
         return finish(away('port %d on 127.0.0.1 is in use by %s' % (port, ', '.join(others))), status_path)
     want = content(conf)
+    # the file as it was, and syslog-ng not listening on it: it was not restarted since, and is to be
+    out['changed'] = before == want and not held
     if before != want:
         try:
             put(path, want)

@@ -11,7 +11,7 @@
 """The sources beside the domain controllers (src/opnsense/scripts/useridentity/sources/): RADIUS
 accounting as os-freeradius writes it, and the captive portal's sessions as its database holds them.
 
-RADIUS: the three records phase 0's lab had FreeRADIUS write for its A9 - Start, Interim-Update, Stop,
+RADIUS: the three records the first lab had FreeRADIUS write - Start, Interim-Update, Stop,
 in tools/fixtures/radacct-detail.txt, the address made a documentation one - and records made from
 them: the detail file's quoting, a record still being written, its time (FreeRADIUS's Timestamp less
 Acct-Delay-Time, or its first line), each status by name and by number, what is refused and why - a
@@ -299,6 +299,9 @@ with tempfile.TemporaryDirectory() as tmp:
           ['a1', 'a2', 'a3', 'a4', 'a5'])
     writes.save(T + 30)
     check('... nothing new, nothing written', writes.dirty, False)
+    writes.take('192.0.2.40', '', record(user='a6', session='a6'), T, LIFE)
+    writes.save(T - 3600)
+    check('... and at once when the clock was set back an hour, not once it passes again', writes.dirty, False)
 
     # the files, read as they grow
     folder = os.path.join(tmp, 'radacct')

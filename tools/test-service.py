@@ -18,18 +18,23 @@ the alerts - a domain controller silent, the directory failing, an address newly
 hours and 100 at most; RADIUS accounting and the captive portal read by the collector - a client not
 named, a device that roams, a Stop read late, an Interim-Update that takes back no address, the map
 not saved and the same read again, another directory, a client and a domain controller taken out of
-Settings; and what status.py gives the page.
+Settings; the collector's start early in the boot - what comes kept until the boot's end, then applied - and
+its end; a config.xml that cannot be read, or saved while it is read; the clock set back; and what status.py
+gives the page.
 
     python3 tools/test-service.py"""
 import json
 import os
 import select
 import shutil
+import signal
 import socket
 import sqlite3
 import stat
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 
@@ -137,6 +142,25 @@ def wait_for(predicate, seconds=5.0):
     return predicate()
 
 
+def exit_of(service, seconds=20):
+    """The exit status of a service told to stop; None where it does not end, and it is killed."""
+    try:
+        return service.wait(seconds)
+    except subprocess.TimeoutExpired:
+        service.kill()
+        service.wait()
+        return None
+
+
+def no_end(signum, frame):
+    raise SystemExit('FAIL no end within %d s' % LONGEST)
+
+
+# a wait without an end is a failure here, not a test that never ends
+LONGEST = 150
+signal.signal(signal.SIGALRM, no_end)
+signal.alarm(LONGEST)
+started = []
 os.environ['TZ'] = 'UTC'
 time.tzset()
 LAB = lab()
@@ -174,8 +198,10 @@ try:
           all(part in written for part in ('network(ip("127.0.0.1") port(5141) transport("tcp") flags(no-parse)',
                                            'unix-dgram("/var/run/useridentity.sock" template("${SOURCEIP} ${MSG}")',
                                            'source(s_useridentity);', 'destination(d_useridentity);')), True)
-    check('source: the collector\'s socket opened again one second after it is back, not syslog-ng\'s 60',
-          'unix-dgram("/var/run/useridentity.sock" template("${SOURCEIP} ${MSG}") time-reopen(1));' in written, True)
+    options = written.split('unix-dgram("/var/run/useridentity.sock" template("${SOURCEIP} ${MSG}")')[1].split(';')[0].split()
+    check('source: the collector\'s socket opened again one second after it is back, not syslog-ng\'s 60; 1 MB of lines '
+          'may wait for the collector, not FreeBSD\'s 16 KB; a line longer than FreeBSD\'s longest datagram cut to it',
+          options, ['time-reopen(1)', 'so-sndbuf(1048576)', 'truncate-size(8192))'])
     check('source: never s_all, so no filter of OPNsense\'s files the lines', 's_all' in written, False)
     check('source: the file 0644, as syslog-ng\'s others', oct(stat.S_IMODE(os.stat(syslogng.CONF).st_mode)), '0o644')
     check('source: sockstat asked first, then syslog-ng\'s check of its whole configuration',
@@ -185,6 +211,9 @@ try:
     out = syslogng.apply(conf, run=run_with('root syslog-ng 1234 13 tcp4 127.0.0.1:5141 *:*\n'), now=101)
     check('source again, syslog-ng holding the port through this very file: written, nothing changed',
           (out['written'], out['changed']), (True, False))
+    out = syslogng.apply(conf, run=run_with(), now=101)
+    check('source again, the file as it was and syslog-ng not listening on it - it was not restarted: said changed, so it is',
+          (out['written'], out['changed']), (True, True))
     out = syslogng.apply(conf, run=run_with('root nginx 777 6 tcp4 *:5141 *:*\n'), now=102)
     check('another program on the port: taken away, said - syslog-ng would stop whole on it',
           (out['written'], out['changed'], out['reason'], os.path.exists(syslogng.CONF)),
@@ -243,8 +272,8 @@ try:
           (len(names), True))
     changes = service.receive(got, LAB['ticket-user1'][0])
     check('the directory asked in its own thread', wait_for(lambda: not service.directory.answers.empty()), True)
-    # its answer wakes the collector's select at once, not at the next line or the end of the second (phase 1's
-    # lab: a group's table a second late)
+    # its answer wakes the collector's select at once, not at the next line or the end of the second (the first lab:
+    # a group's table a second late)
     check('the answer wakes the collector: its pipe readable, then read away',
           (bool(select.select([service.directory.wake_r], [], [], 2.0)[0]),
            service.directory.woken() or bool(select.select([service.directory.wake_r], [], [], 0)[0])), (True, False))
@@ -393,7 +422,7 @@ try:
 
     # Forget all while the collector runs: what the directory said, which it holds, goes with what groups.json
     # held, and the user's next logon asks again - the minute's run, which makes the group tables from
-    # groups.json, never takes out what the collector put in (phase 1's lab, 2026-11-18: G-Staff's table
+    # groups.json, never takes out what the collector put in (the first lab, 2026-11-18: G-Staff's table
     # emptied at each minute while u3 was mapped, and the Users tab showed u3 in no group)
     engine.save({'map': {}})
     second = first + 480 * 60 + 100
@@ -713,6 +742,251 @@ try:
         handle.write(plain)
     os.utime(config, (time.time() + 80, time.time() + 80))
 
+    # config.xml met in a save: empty, half written, or saved while it was read
+    radius.RADACCT, radius.STATE = os.path.join(TMP, 'radacct-3'), state + '/radius-3.json'
+    collector.BOOT = os.path.join(TMP, 'boot')
+
+    def config_is(text, later):
+        with open(config, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        os.utime(config, (time.time() + later, time.time() + later))
+
+    longer = both_on.replace('<lifetime>480</lifetime>', '<lifetime>600</lifetime>')
+
+    def collect(name, module=module):
+        return collector.Collector(socket_path=os.path.join(TMP, name), pf=collector.tables.Pf(run=FakePf()), ldap3=module,
+                                   now=now, addresses=lambda: ({'192.0.2.1'}, {'192.0.2.255'}))
+
+    now = 1795120000.0
+    engine.save({'map': {}})
+    config_is(both_on, 100)
+    torn = collect('torn.sock')
+    write('192.0.2.40', 'Start', 'user1', '192.0.2.77', int(now), 'y1', '192.0.2.40')
+    torn.poll(now + 1)
+    before = (torn.conf, torn.present)
+    for text in ('', both_on[:len(both_on) // 2]):
+        config_is(text, 110)
+        torn.refresh(now + 2)
+        check('config.xml %s: what was read before it stays in force - the settings, the tables, RADIUS\'s sessions' %
+              ('half written' if text else 'empty'), (torn.conf is before[0], torn.present is before[1],
+                                                      [s['user'] for s in torn.radius.sessions.values()]), (True, True, ['user1']))
+    real = settings.aliases, settings.read
+    settings.aliases = lambda: config_is(both_on, 120) or {}
+    torn.refresh(now + 3)
+    check('config.xml whole again only while it was read, its aliases missed: looked at again, not taken',
+          (torn.conf is before[0], torn.present is before[1]), (True, True))
+    settings.aliases = real[0]
+    config_is(longer, 120)
+    torn.refresh(now + 4)
+    check('... and whole at the next look: read', (torn.conf['lifetime'] / before[0]['lifetime'], torn.present == before[1]),
+          (600 / 480, True))
+    said, log = [], collector.log
+    collector.log = lambda message, level=None: said.append(message)
+    config_is('', 125)
+    for _ in range(12):
+        torn.refresh(now + 5)
+    collector.log = log
+    check('... one that stays so: said once in the system log, at the tenth look', said,
+          ['config.xml changed and cannot be read: the settings read before stay in force'])
+    torn.close()
+
+    def saved_after_it_was_read():
+        found = real[1]()
+        config_is(longer, 140)
+        return found
+
+    config_is(both_on, 130)
+    settings.read = saved_after_it_was_read
+    late = collect('late.sock')
+    settings.read = real[1]
+    first = late.conf['lifetime']
+    late.refresh(now)
+    check('config.xml saved right after the start read it: read again at the first look', late.conf['lifetime'] / first, 600 / 480)
+    late.close()
+    config_is('', 150)
+    blind = collect('blind.sock')
+    check('a start with a config.xml that cannot be read: RADIUS\'s sessions kept, no answer of the directory marked old',
+          ([s['user'] for s in blind.radius.sessions.values()], blind.groups.get('rows')), (['user1'], collector.rows_key(torn.conf)))
+    config_is(both_on, 160)
+    blind.refresh(now)
+    check('... read once it can be', (blind.conf['enabled'], blind.conf['dcs']), (True, ['192.0.2.10', '192.0.2.11']))
+
+    # the clock set back an hour, as a clock ahead at the boot is once the time servers answer: nothing waits for
+    # the hour to pass again
+    check('due: each interval on the clock going forward, and at once when it was set back',
+          [collector.due(100, at, 60) for at in (100, 159, 160, 99)], [False, False, True, True])
+    blind.poll(now)
+    write('192.0.2.40', 'Start', 'user2', '192.0.2.78', int(now) - 3590, 'y2', '192.0.2.40')
+    check('... RADIUS read on', blind.poll(now - 3580), [('joined', '192.0.2.78', 'user2')])
+    blind.portal_seen, blind.portal_at, blind.portal_full = {}, now, now
+    asked = []
+    portal_read, portal.read = portal.read, lambda zones: asked.append(zones) or ({}, '')
+    blind.poll(now - 3570)
+    portal.read = portal_read
+    check('... the portal asked, and its sessions weighed against the map', (len(asked), blind.portal_full), (1, now - 3570))
+    asker = collector.Asker(blind.conf, ldap3=directory())
+    asker.failed_at = time.time() + 3600
+    check('... the directory asked again after a failure', asker.answer('user1')[1]['in'], ['g-staff'])
+    blind.own_at = now
+    blind.addresses = lambda: ({'192.0.2.7'}, set())
+    blind.refresh(now - 3560)
+    check('... the firewall\'s addresses read again', blind.own, {'192.0.2.7'})
+    blind.groups['users'] = {'user7': {'in': [], 'at': now}, 'user2': {'in': [], 'at': now}}
+    check('... what the directory said of a user no longer mapped forgotten', blind.prune_groups(now - 3550), 1)
+    wait_for(lambda: not blind.directory.waiting)
+    while not blind.directory.answers.empty():
+        blind.directory.answers.get()
+    write('192.0.2.40', 'Interim-Update', 'user2', '192.0.2.78', int(now) - 3545, 'y2', '192.0.2.40')
+    blind.poll(now - 3540)
+    check('... and a user still mapped asked of again', wait_for(lambda: not blind.directory.answers.empty()), True)
+    blind.close()
+
+    # early in the boot: what comes is kept, no table and no directory asked, until the boot's own start takes the
+    # mark away; then each line is judged at the time it came
+    now = LAB['ticket-user1'][0]
+    line = ('%s %s' % LAB['ticket-user1'][1:]).encode()
+    other = ('%s %s' % LAB['computer-pc'][1:]).encode()
+    path = os.path.join(TMP, 'hold.sock')
+
+    def after(*steps):
+        """Each step (seconds from now, what is done), beside what the test does meanwhile."""
+        for seconds, done in steps:
+            threading.Timer(seconds, done).start()
+
+    def mark():
+        with open(collector.BOOT, 'w', encoding='utf-8'):
+            pass
+
+    sock = collector.listen(path)
+    sender = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    sender.connect(path)
+    mark()
+    began = time.monotonic()
+    after((0.2, lambda: sender.send(line)), (0.4, lambda: sender.send(other)), (1.0, lambda: os.unlink(collector.BOOT)))
+    held = collector.hold(sock)
+    check('the start, early in the boot: waits for its end, and what came meanwhile is kept in its order, as one batch',
+          ([datagrams for _, datagrams in held], time.monotonic() - began >= 1.0), ([[line, other]], True))
+    config_is(both_on[:200], 170)
+    after((0.7, lambda: config_is(both_on, 180)))
+    began = time.monotonic()
+    check('the start, config.xml not readable: waits until it is', (collector.hold(sock), time.monotonic() - began >= 0.7), ([], True))
+    began = time.monotonic()
+    check('the start with nothing to wait for: at once', (collector.hold(sock), time.monotonic() - began < 0.5), ([], True))
+    mark()
+    after((0.1, lambda: sender.send(line)), (0.5, lambda: sender.send(other)))
+    held = collector.hold(sock, seconds=2.0, room=len(line))
+    check('never longer than its time, nor more kept than its room - the rest left waiting in the socket - and the mark '
+          'taken away', ([datagrams for _, datagrams in held], collector.drain(sock), os.path.exists(collector.BOOT)),
+          ([[line]], [other], False))
+    collector.leave(sock, path)
+    sender.close()
+    check('the socket left: taken away', os.path.exists(path), False)
+    engine.save({'map': {}})
+    early = collect('early.sock')
+    clock = collector.time
+    collector.time = types.SimpleNamespace(time=lambda: now + 1200, monotonic=clock.monotonic, sleep=clock.sleep)
+    check('a line that came twenty minutes ago, judged now: stale', early.receive([line], now + 1200), [])
+    said, collector.log = [], lambda message, level=None: said.append(message)
+    early.take([(clock.monotonic() - 1300, None), (clock.monotonic() - 1200, [other, line])])
+    collector.log, collector.time = log, clock
+    check('... kept since, judged at the time it came: mapped - and an error in what came before it said, not the end of it',
+          ({w: e['user'] for w, e in engine.load()['map'].items()}, [s[:7] for s in said if s.startswith('error')]),
+          ({'192.0.2.20': 'user1'}, ['error: ']))
+
+    # at the end, what was handed over already is applied: no one sends it again
+    engine.save({'map': {}})
+    early.open()
+    sender = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    sender.connect(early.socket_path)
+    sender.send(line)
+    collector.time = types.SimpleNamespace(time=lambda: now, monotonic=clock.monotonic, sleep=clock.sleep)
+    collector.running = False
+    early.loop()
+    collector.running, collector.time = True, clock
+    check('the end: a line waiting in the socket applied', {w: e['user'] for w, e in engine.load()['map'].items()},
+          {'192.0.2.20': 'user1'})
+
+    # the page's counts kept and the users no longer mapped forgotten on time, the clock set back between two passes
+    passes, saved, pruned = iter([now, now - 3600]), [], []
+
+    def says():
+        at = next(passes, None)
+        if at is None:
+            collector.running = False
+        return now - 3600 if at is None else at
+
+    collector.time = types.SimpleNamespace(time=says, monotonic=clock.monotonic, sleep=clock.sleep)
+    early.sources.save, early.prune_groups = lambda: saved.append(1), pruned.append
+    early.loop()
+    collector.running, collector.time = True, clock
+    del early.sources.save, early.prune_groups
+    check('the clock set back between two passes: the page\'s counts written and what the directory said looked through at '
+          'once, not in an hour - and the counts at the end', (len(saved), pruned), (3, [now, now - 3600]))
+    early.close()
+    sender.close()
+
+    # the service whole, as daemon(8) runs it, from early in the boot to its end
+    engine.save({'map': {}})
+    child = os.path.join(TMP, 'child.py')
+    with open(child, 'w', encoding='utf-8') as handle:
+        handle.write('''import sys
+import time
+import types
+sys.path.insert(0, sys.argv[1])
+import collector
+from sources import radius
+tmp, state, shift = sys.argv[2], sys.argv[3], float(sys.argv[4])
+collector.settings.CONFIG = tmp + '/config.xml'
+collector.engine.STATE, collector.engine.MAP, collector.engine.LOCK = state, state + '/map.json', state + '/lock'
+collector.engine.HISTORY, collector.outbox.OUTBOX = state + '/history', state + '/alerts'
+collector.GROUPS, collector.SOURCES = state + '/groups.json', state + '/sources.json'
+collector.SOCKET, collector.BOOT = tmp + '/service.sock', tmp + '/boot'
+radius.RADACCT, radius.STATE = tmp + '/radacct-none', state + '/radius-none.json'
+collector.host.addresses = lambda: ({'192.0.2.1'}, set())
+collector.ldap_groups.library = lambda: None        # no directory answers here
+real = collector.tables.Pf
+
+
+def pfctl(args):
+    with open(tmp + '/pf.log', 'a') as handle:
+        handle.write(' '.join(args) + chr(10))
+    return 0, ''
+
+
+collector.tables.Pf = lambda: real(run=pfctl)
+collector.time = types.SimpleNamespace(time=lambda: time.time() + shift, monotonic=time.monotonic, sleep=time.sleep)
+sys.exit(collector.main(['collector.py', 'run']))
+''')
+    config_is(plain, 190)
+    mark()
+    path = os.path.join(TMP, 'service.sock')
+    service = subprocess.Popen([sys.executable, '-B', child, os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'useridentity'),
+                                TMP, state, str(now - time.time())])
+    started.append(service)
+    check('the service, early in the boot: its socket there', wait_for(lambda: os.path.exists(path), 20), True)
+    sender = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    sender.connect(path)
+    sender.send(line)
+    time.sleep(0.8)
+    check('... a line that comes kept: nothing mapped, no table asked of pf', (engine.load()['map'],
+                                                                           os.path.exists(TMP + '/pf.log')), ({}, False))
+    os.unlink(collector.BOOT)
+    check('... the boot over: mapped', wait_for(lambda: '192.0.2.20' in engine.load()['map'], 20), True)
+    check('... and its table written', wait_for(lambda: '-T add 192.0.2.20' in open(TMP + '/pf.log').read(), 5), True)
+    service.send_signal(signal.SIGTERM)
+    check('... stopped: ended, its socket taken away', (exit_of(service), os.path.exists(path)), (0, False))
+    sender.close()
+    mark()
+    service = subprocess.Popen([sys.executable, '-B', child, os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'useridentity'),
+                                TMP, state, str(now - time.time())])
+    started.append(service)
+    wait_for(lambda: os.path.exists(path), 20)
+    asked = open(TMP + '/pf.log').read()
+    service.send_signal(signal.SIGTERM)
+    check('... stopped while the boot goes on: ended at once, its socket taken away, no table written',
+          (exit_of(service), os.path.exists(path), open(TMP + '/pf.log').read() == asked), (0, False, True))
+    config_is(plain, 200)
+
     # the minute's run
     pf = FakePf()
     now = 1794990000.0
@@ -855,6 +1129,9 @@ try:
           'answered for the user', [(r['address'], r['user'], r['groups'], r['shared'], r['known']) for r in rows],
           [('192.0.2.20', 'user2', [], ['user1'], False), ('192.0.2.21', 'user1', ['G-Staff'], [], True)])
 finally:
+    for service in started:
+        if service.poll() is None:
+            service.kill()
     shutil.rmtree(TMP, ignore_errors=True)
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)

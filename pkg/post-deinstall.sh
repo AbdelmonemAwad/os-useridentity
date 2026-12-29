@@ -13,6 +13,14 @@
 # collector was stopped, the map forgotten, the aliases taken out and syslog-ng's source taken away in
 # pre-deinstall, while the files that do it were there. Kept: the settings in config.xml.
 
+# A release installed over this package brought files pkg does not know of, a hook or a line in cron among
+# them. install/copy-files.sh keeps the list of what it laid down: what pkg left of it goes too.
+if [ -f /usr/local/share/os-useridentity/files ]; then
+	while IFS= read -r FILE; do
+		rm -f "/usr/local/${FILE}" "/usr/local/${FILE}.pkgsave"
+	done < /usr/local/share/os-useridentity/files
+fi
+
 if [ -x /usr/local/opnsense/scripts/firmware/register.php ]; then
 	/usr/local/opnsense/scripts/firmware/register.php remove os-useridentity > /dev/null 2>&1 || true
 fi
@@ -47,6 +55,11 @@ for d in /usr/local/opnsense/scripts/useridentity /usr/local/opnsense/mvc/app/li
 	[ -d "${d}" ] && find "${d}" -depth -type d -empty -delete 2> /dev/null
 done
 
+# And what the self-update keeps, which it writes outside pkg: its lock from the first check on, and what it
+# installed where it took a release over this package. Left there, os-xgs-npu takes the plugin for one whose
+# install failed, and installs it again with its next update.
+rm -rf /usr/local/share/os-useridentity
+
 # the filter without the hook - the redirect gone - and cron without the minute's run
 [ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl filter reload skip_alias > /dev/null 2>&1 || true
 [ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl cron restart > /dev/null 2>&1 || true
@@ -56,9 +69,18 @@ done
 # something names it - is OPNsense's to keep. One a rule still holds is taken out too: pf keeps a rule the reload
 # replaced while a connection it made is open; a kill empties the table at once, and pf drops it when it frees the
 # rule (install/uninstall.sh says when it was seen).
-/sbin/pfctl -v -s Tables 2> /dev/null | awk '$2 ~ /^uid_/ { print $2 }' |
+# config.xml says which aliases are still there, once it is whole: a save empties the file and writes it
+# again (OPNsense's Config::save()), and an alias is not gone because the file is empty. It is given 5
+# seconds to have its end; without one every table stays.
+for second in 0 1 2 3 4 5; do
+	[ ${second} -eq 0 ] || sleep 1
+	NAMED=$(awk '/<name>uid_/ { print } /<\/opnsense>/ { whole = 1 } END { exit !whole }' \
+	    /conf/config.xml 2> /dev/null) && WHOLE=yes && break
+	WHOLE=
+done
+[ -z "${WHOLE}" ] || /sbin/pfctl -v -s Tables 2> /dev/null | awk '$2 ~ /^uid_/ { print $2 }' |
 while read -r table; do
-	grep -q "<name>${table}</name>" /conf/config.xml 2> /dev/null && continue
+	case ${NAMED} in *"<name>${table}</name>"*) continue ;; esac
 	/sbin/pfctl -t "${table}" -T kill > /dev/null 2>&1 || true
 done
 

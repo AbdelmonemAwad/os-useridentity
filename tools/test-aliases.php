@@ -14,7 +14,8 @@
  * The aliases behind the tables (library OPNsense\UserIdentity\Aliases, and scripts/useridentity/
  * aliases.php that runs it), with stand-ins for what they reach of OPNsense: the Alias model - its
  * aliases, Add(), del(), getByName(), setNodes(), performValidation(), serializeToConfig() - Config's
- * save(), the plugin's own model and os-xgs-npu's XGS model, whose cut list is a relation to aliases.
+ * save() and its text, the plugin's own model and os-xgs-npu's XGS model, whose cut list is a relation to
+ * aliases.
  *
  * The Alias stand-in validates what is written as OPNsense 26.7's Alias model does the fields this
  * plugin writes (Alias.xml, AliasNameField.php, DescriptionField.php): a name that begins with a letter
@@ -29,8 +30,8 @@
  * owner's alias of the same name left; on removal an alias nothing names removed, one a rule names
  * switched off, one only the plugin put in the cut list removed all the same; the cut list holding
  * the plugin's aliases wanted beside the owner's entries, kept as they are, and losing those no longer
- * wanted; and aliases.php run as configd runs it: saving once, nothing when nothing changed, nothing
- * when a model refuses, and no cut list where os-xgs-npu is not installed.
+ * wanted; and aliases.php run as configd runs it: config.xml locked before anything of it is read, saving once,
+ * nothing when nothing changed, nothing when a model refuses, and no cut list where os-xgs-npu is not installed.
  *
  *   php tools/test-aliases.php
  */
@@ -385,7 +386,8 @@ namespace OPNsense\Firewall {
         public function Add() { $u = "n" . (count($this->nodes) + 100); return $this->nodes[$u] = new AliasNode(); }
         public function del($u) { unset($this->nodes[$u]); } }
     class Alias { public $aliases;
-        public function __construct() { $l = new AliasList(); $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
+        public function __construct() { \OPNsense\Core\Config::read(); $l = new AliasList();
+            $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
             foreach (($s["aliases"] ?? []) as $u => $f) { $l->nodes[$u] = new AliasNode($f); } $this->aliases = (object)["alias" => $l]; }
         public function getByName($n) { foreach ($this->aliases->alias->nodes as $x) { if ($x->name === $n) { return $x; } } return null; }
         public function performValidation() { $n = []; foreach ($this->aliases->alias->nodes as $u => $x) { $n[$u] = $x->fields; }
@@ -397,7 +399,8 @@ namespace OPNsense\UserIdentity {
     class Rows { public $rows; public function __construct($r) { $this->rows = $r; }
         public function iterateItems() { foreach ($this->rows as $u => $r) { yield $u => (object)$r; } } }
     class UserIdentity { public $general; public $groups; public $users;
-        public function __construct() { $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
+        public function __construct() { \OPNsense\Core\Config::read();
+            $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
             $this->general = (object)["enabled" => $s["enabled"] ?? "0", "cut_added" => $s["cut_added"] ?? ""];
             $this->groups = (object)["group" => new Rows($s["groups"] ?? [])];
             $this->users = (object)["user" => new Rows($s["users"] ?? [])]; }
@@ -419,14 +422,20 @@ namespace OPNsense\XGS {
                         $o[] = new \OPNsense\Base\Messages\Message("Option not in list.", "general.cut_lists"); } } return $o; }
             public function serializeToConfig() { $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
                 $s["cut_lists"] = $this->node->value; file_put_contents(getenv("STATE"), json_encode($s)); } } } }
-namespace OPNsense\Core { class Config { public static function getInstance() { return new self(); }
+namespace OPNsense\Core { class Config { private static $locked = false; private static $late = 0;
+    public static function getInstance() { return new self(); }
+    public function lock() { self::$locked = true; return $this; }
+    /* a model reads the configuration: counted where nothing holds it yet, as a change saved by a page would be lost */
+    public static function read() { self::$late += self::$locked ? 0 : 1; }
+    public function __toString() { return (string)file_get_contents(getenv("CONFIG_TEXT")); }
     public function save() { $s = json_decode((string)file_get_contents(getenv("STATE")), true);
-        $s["saved"] = ($s["saved"] ?? 0) + 1; file_put_contents(getenv("STATE"), json_encode($s)); } } }
+        $s["saved"] = ($s["saved"] ?? 0) + 1; $s["unlocked"] = self::$locked ? self::$late : -1;
+        file_put_contents(getenv("STATE"), json_encode($s)); } } }
 namespace { require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/UserIdentity/Aliases.php"; require "' . $tmp . '/validation.php"; }
 ');
     copy($root . '/src/opnsense/scripts/useridentity/aliases.php', $tmp . '/aliases.php');
 
-    /* config.xml as OPNsense would hold what the stand-ins' state says: the plugin's own section - its
+    /* the configuration as OPNsense would hold what the stand-ins' state says: the plugin's own section - its
        rows carry the alias names, and its record of the cut list the uuids - the aliases, XGS: Settings'
        cut list, and $more, a rule say */
     function config_text($s, $more = '')
@@ -452,12 +461,13 @@ namespace { require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/UserIde
             ($s['cut_lists'] ?? '') . '</cut_lists></general></XGS></OPNsense>' . $more . '</opnsense>' . "\n";
     }
 
-    /* aliases.php run as configd runs it, with config.xml written from the state first */
+    /* aliases.php run as configd runs it, with the text of the configuration OPNsense holds made from the state
+       first; config.xml itself, which a save empties before it writes it, is not there to be read */
     function run_script($tmp, $state, $env, $args = '', $more = '')
     {
-        $config = $tmp . '/config.xml';
+        $config = $tmp . '/config-text.xml';
         file_put_contents($config, config_text(json_decode((string)@file_get_contents($state), true) ?: [], $more));
-        $prefix = 'USERIDENTITY_CONFIG=' . escapeshellarg($config) . ' ';
+        $prefix = 'CONFIG_TEXT=' . escapeshellarg($config) . ' ';
         foreach ($env as $k => $v) {
             $prefix .= $k . '=' . escapeshellarg($v) . ' ';
         }
@@ -477,6 +487,10 @@ namespace { require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/UserIde
     $names = array_column($saved['aliases'] ?? [], 'name');
     check(($out['status'] ?? '') === 'ok' && $names === ['blocked', 'uid_grp_G_Staff', 'uid_usr_user1'] &&
         ($saved['saved'] ?? 0) === 1, 'aliases.php, on: an alias for each row switched on, the owner\'s left, saved once');
+    check(
+        ($saved['unlocked'] ?? null) === 0,
+        'aliases.php: config.xml locked before the first model reads it, until it is saved'
+    );
     check(($saved['cut_lists'] ?? '') === 'owner-1,owner-2,n101,n102' && ($out['cut']['lists'] ?? 0) === 2,
         'aliases.php: the cut list holds the two, after the owner\'s entries kept as they were');
     check(($saved['cut_added'] ?? '') === 'n101,n102', 'aliases.php: the plugin\'s record says it put the two there');

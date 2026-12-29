@@ -26,7 +26,7 @@ name: checks
 #     translated, which shows up as one English sentence in the middle of an Arabic page;
 #   * an address from the machine this was written on, left in an example.
 #
-# And what this plugin adds: the domain controllers' lines read as phase 0's lab had them
+# And what this plugin adds: the domain controllers' lines read as the first lab had them
 # (every address a documentation one), RADIUS accounting as os-freeradius writes it and the
 # captive portal's sessions as its database holds them, the map and its tables, the
 # directory's questions, the service through a real datagram socket, the firewall hook
@@ -54,13 +54,19 @@ jobs:
       - name: self-update.py takes a release only as signed
         run: python3 tools/test-self-update.py
 
+      # And how install/install.sh lays a release down: install/copy-files.sh, each file whole, and none of them
+      # where the disk has no room for all; the release keys the release holds and no other; and configd restarted
+      # though another plugin's install restarts it at that moment.
+      - name: A release's files laid down whole or not at all
+        run: python3 tools/test-copy-files.py
+
   plugin:
     name: user identity
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      # The lines NXLog CE sent in phase 0's lab (tools/fixtures/lab-events.txt, every address a
+      # The lines NXLog CE sent in the first lab (tools/fixtures/lab-events.txt, every address a
       # documentation one, every name an example): what maps, what is counted, what is refused and why.
       - name: The domain controllers' lines
         run: python3 tools/test-events.py
@@ -71,7 +77,7 @@ jobs:
       - name: The map and its tables
         run: python3 tools/test-engine.py
 
-      # RADIUS accounting as os-freeradius writes it (phase 0's A9 records) and read as it grows; the
+      # RADIUS accounting as os-freeradius writes it (the first lab's records) and read as it grows; the
       # captive portal's sessions from a database of core's tables, and the map made to say what the
       # portal says.
       - name: RADIUS accounting and the captive portal's sessions
@@ -81,6 +87,11 @@ jobs:
       # pfctl -v -s rules as FreeBSD writes it, the os-xgs-npu drivers' counts of a rule's gateway.
       - name: The rules with a gateway
         run: python3 tools/test-gateways.py
+
+      # Each script that reads config.xml, while OPNsense saves it: the file is emptied first and written
+      # when the new text is built, and what it says is waited for, not taken for the defaults.
+      - name: The configuration read while it is saved
+        run: python3 tools/test-config-read.py
 
       # The directory through a stand-in of ldap3, then through ldap3 2.9.1's own constructors and
       # filter code - the version OPNsense 26.7 installs.
@@ -190,7 +201,9 @@ jobs:
           # Each file's result counts: under bash -e a failing left side of && does not stop the step,
           # so 'sh -n "$f" && echo' failed only when the last file failed.
           rc=0
-          for f in install/*.sh tools/*.sh pkg/*.sh src/etc/rc.d/* src/etc/rc.syshook.d/**/* src/opnsense/scripts/**/*.sh; do
+          # tests/behaviour/ is sent to a lab appliance by os-xgs-npu's tools/behaviour/run.py.
+          for f in install/*.sh tools/*.sh pkg/*.sh tests/behaviour/*.sh src/etc/rc.d/* \
+              src/etc/rc.syshook.d/**/* src/opnsense/scripts/**/*.sh; do
             [ -f "$f" ] || continue
             head -n1 "$f" | grep -q '^#!' || continue
             if sh -n "$f"; then echo "ok $f"; else echo "FAILED $f"; rc=1; fi

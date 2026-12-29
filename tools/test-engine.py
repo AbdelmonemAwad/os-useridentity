@@ -408,7 +408,7 @@ with tempfile.TemporaryDirectory() as tmp:
     conf = settings.read(bare)
     check('settings: RADIUS accounting and the captive portal switched on', (conf['radius'], conf['portal']), (True, True))
 
-# the sources beside the domain controllers (the plan's top-03)
+# the sources beside the domain controllers
 conf = settings.read(CONFIG)
 check('settings: RADIUS and the portal off by default; the zones switched on by their id, with their description; '
       'the voucher servers', (conf['radius'], conf['portal'], conf['zones'], conf['vouchers']),

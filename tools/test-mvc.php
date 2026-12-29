@@ -65,6 +65,7 @@ namespace OPNsense\Base {
 
         protected function getModel()
         {
+            \OPNsense\Core\Config::$asked[] = 'model';
             return $this->model;
         }
 
@@ -101,6 +102,23 @@ namespace OPNsense\Base {
 }
 
 namespace OPNsense\Core {
+    /* what was done with config.xml, in its order: the lock, the model read from it */
+    class Config
+    {
+        public static $asked = [];
+
+        public static function getInstance()
+        {
+            return new self();
+        }
+
+        public function lock($reload = true)
+        {
+            self::$asked[] = 'lock';
+            return $this;
+        }
+    }
+
     class Backend
     {
         public static $answers = [];
@@ -193,6 +211,7 @@ namespace {
     require $root . '/src/opnsense/mvc/app/controllers/OPNsense/UserIdentity/Api/SettingsController.php';
 
     use OPNsense\Core\Backend;
+    use OPNsense\Core\Config;
     use OPNsense\Firewall\Alias;
     use OPNsense\UserIdentity\Api\ServiceController;
     use OPNsense\UserIdentity\Api\SettingsController;
@@ -310,7 +329,9 @@ namespace {
     $controller->request->post = false;
     Backend::$asked = [];
     check($controller->reconfigureAction() === ['status' => 'failed'] && Backend::$asked === [], 'Apply by GET: refused, nothing asked');
-    $ok = ['useridentity apply' => json_encode(['status' => 'ok', 'changes' => ['uid_grp_G_Staff: added']]),
+    /* configd answers a script's end with "OK" */
+    $ok = ['syslog restart' => "OK\n\n", 'filter reload skip_alias' => "OK\n\n", 'useridentity restart' => "OK\n\n",
+        'useridentity apply' => json_encode(['status' => 'ok', 'changes' => ['uid_grp_G_Staff: added']]),
         'useridentity source' => json_encode(['written' => true, 'changed' => true, 'port' => 5141]),
         'useridentity gone' => json_encode(['killed' => ['uid_grp_Gone'], 'errors' => []])];
     Backend::$answers = $ok;
@@ -323,6 +344,33 @@ namespace {
     check($result['status'] === 'ok' && $result['enabled'] === true && $result['source']['written'] === true &&
         $result['gone_tables']['killed'] === ['uid_grp_Gone'] && $result['changes'] === ['uid_grp_G_Staff: added'],
         'Apply: what changed, the source and the tables gone passed on to the page');
+    check(!isset($result['errors']), 'Apply, every step done: no error said');
+    $steps = ['syslog restart' => "Could not restart service `syslog-ng'",
+        'filter reload skip_alias' => 'Filter reload did not finish.',
+        'useridentity restart' => "Could not restart service `useridentity'"];
+    foreach ($steps as $step => $message) {
+        foreach (["Error (1)\n\n" => ' Error (1)', '' => ''] as $said => $named) {
+            Backend::$answers = [$step => $said] + $ok;
+            Backend::$asked = [];
+            $result = (new ServiceController())->reconfigureAction();
+            $told = $result['status'] === 'failed' && $result['errors'] === [$message . $named] &&
+                $result['changes'] === ['uid_grp_G_Staff: added'];
+            check(
+                $told && end(Backend::$asked) === 'useridentity restart' && count(Backend::$asked) === 6,
+                'Apply, ' . $step . ' answering ' . json_encode(trim($said)) .
+                    ': failed and said, what changed said, the steps after it done'
+            );
+        }
+    }
+    Backend::$answers = ['useridentity source' => ''] + $ok;
+    Backend::$asked = [];
+    $result = (new ServiceController())->reconfigureAction();
+    $told = $result['status'] === 'failed' && $result['errors'] === ['syslog-ng: No answer could be read.'];
+    check(
+        $told && !in_array('syslog restart', Backend::$asked, true),
+        'Apply, no answer about the source: failed and said, syslog-ng left running'
+    );
+    Backend::$answers = $ok;
     Backend::$answers['useridentity source'] = json_encode(['written' => true, 'changed' => false]);
     Backend::$asked = [];
     (new ServiceController())->reconfigureAction();
@@ -405,6 +453,15 @@ namespace {
     check($add[3] === null, 'a row with no name: nothing proposed, the model says what is missing');
     $add = settings_with(['user' => ['name' => 'first.last', 'alias' => '']])->addUserAction();
     check($add === ['add', 'user', 'users.user', ['alias' => 'uid_usr_first_last']], 'a user row: uid_usr_ and its name');
+    /* the rows are read under OPNsense's lock: the row is saved on that reading, which would write over one
+       that another page saved after it */
+    $rows = ['group' => ['name' => 'G-Staff', 'alias' => ''], 'user' => ['name' => 'first.last', 'alias' => '']];
+    foreach (['addGroupAction', 'setGroupAction', 'addUserAction', 'setUserAction'] as $action) {
+        $c = settings_with($rows);
+        Config::$asked = [];
+        $c->$action('r1');
+        check(Config::$asked === ['lock', 'model'], $action . ': the lock, then the rows are read');
+    }
     $c = settings_with([]);
     check($c->searchGroupsAction() === ['search', 'groups.group', ['enabled', 'name', 'alias', 'description'], 'name'] &&
         $c->delUserAction('u1') === ['del', 'users.user', 'u1'] && $c->toggleGroupAction('g1', '0') === ['toggle', 'groups.group', 'g1', '0'],

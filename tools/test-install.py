@@ -16,18 +16,20 @@ absolute paths are moved into the temporary root - /usr/local, /var/db/os-userid
 PHP's /var/lib/php/tmp, the caches in /tmp, /conf/config.xml, /sbin/pfctl, /bin/pkill,
 /usr/sbin/daemon, /etc/rc.subr - and stand-ins answer for what only a firewall has: service,
 configctl, pfctl, pkill, daemon and rc.subr, each writing down how it was called (pkill kills nothing
-here). Two things FreeBSD does otherwise are bridged in the copy: BSD's `cp -R dir/` copies what dir
-holds, written `dir/.` for GNU's cp; BSD's `mktemp -t prefix` takes a prefix, which a stand-in gives GNU's
-mktemp; and install's -o root -g wheel, which a test run by anyone cannot take, is left out by a
-stand-in.
+here). What FreeBSD does otherwise is bridged in the copy: BSD's `mktemp -t prefix` takes a prefix, which
+a stand-in gives GNU's mktemp; and install's -o root -g wheel, which a test run by anyone cannot take, is
+left out by a stand-in.
 
 What is checked is what the scripts do: which files are laid down with which modes, where the menu
 goes, that nothing is copied when a file has a syntax error, the page's Apply done in its order - off
 by default, so the collector stopped and the map forgotten before the aliases, on, the collector
 started after them, syslog-ng restarted only when its source changed - the collector started and
-stopped by the rc script, the collector stopped, the map forgotten and the aliases taken out before
+stopped by the rc script, and started early in the boot by its hook, to wait for the boot's own start, or
+syslog-ng's source taken away there where the plugin is off - the collector stopped, the map forgotten and the
+aliases taken out before
 the files go, syslog-ng's source taken away by every removal, the tables of aliases gone taken out of
-pf, nothing of the plugin left, and nothing done by the old package's pre-deinstall in an upgrade.
+pf - which are gone is read from a config.xml that has its end, one being saved given 5 seconds -
+nothing of the plugin left, and nothing done by the old package's pre-deinstall in an upgrade.
 
     python3 tools/test-install.py"""
 import os
@@ -42,12 +44,15 @@ import threading
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = ['install/install.sh', 'install/uninstall.sh', 'pkg/post-install.sh', 'pkg/pre-deinstall.sh',
            'pkg/post-deinstall.sh', 'src/opnsense/scripts/useridentity/place-menu.sh',
-           'src/opnsense/scripts/useridentity/settings.py', 'src/etc/rc.d/useridentity']
+           'src/opnsense/scripts/useridentity/settings.py', 'src/opnsense/scripts/useridentity/syslogng.py',
+           'src/opnsense/scripts/useridentity/engine.py', 'src/etc/rc.d/useridentity',
+           'src/etc/rc.syshook.d/early/60-useridentity']
 LOCAL = '/usr/local'
 MENU = '/usr/local/opnsense/mvc/app/models/OPNsense/UserIdentity/Menu/Menu.xml'
 XGS = '/usr/local/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml'
 HOOK = '/usr/local/etc/inc/plugins.inc.d/useridentity.inc'
 RC = '/usr/local/etc/rc.d/useridentity'
+EARLY = '/usr/local/etc/rc.syshook.d/early/60-useridentity'
 SOURCE = '/usr/local/etc/syslog-ng.conf.d/useridentity.conf'
 STATE = '/var/db/os-useridentity'
 # rc.subr as far as rc.d/useridentity asks it
@@ -100,7 +105,6 @@ class Box:
             text = re.sub(r'(?<![\w/.-])(/usr/local/|/var/lib/php/tmp/|/tmp/opnsense_|/sbin/pfctl|/var/db/os-useridentity|'
                           r'/var/run/useridentity|/conf/config\.xml|/bin/pkill|/usr/sbin/daemon\b|/etc/rc\.subr)',
                           lambda m: self.fake + m.group(1), text)
-            text = text.replace('cp -R "${HERE}/src/" ', 'cp -R "${HERE}/src/." ')
             with open(path, 'w', encoding='utf-8', newline='\n') as handle:
                 handle.write(text)
         hook = self.fake + HOOK
@@ -128,6 +132,16 @@ class Box:
 
     def source_changes(self, changed):
         self.write(self.source_answer, '{"written": %s, "changed": %s}\n' % (('true',) * 2 if changed else ('false',) * 2))
+
+    def saved(self, text, seconds):
+        """config.xml being saved, as OPNsense does it: empty until so many seconds have been waited, then this text;
+        without seconds, empty all along. The script's sleep writes its second down and passes it at once."""
+        conf = self.fake + '/conf/config.xml'
+        self.config('')
+        self.stub('sleep', 'echo "sleep $*" >> %s\nlater=%s.$(grep -c "^sleep " %s)\n[ ! -f "$later" ] || mv "$later" %s'
+                  % (self.calls, conf, self.calls, conf))
+        if seconds:
+            self.write('%s.%d' % (conf, seconds), text)
 
     def stub(self, name, body, real=None):
         path = os.path.join(self.bin, name)
@@ -247,11 +261,11 @@ with tempfile.TemporaryDirectory() as tmp:
           APPLY_OFF + ['service configd restart'])
     check('install.sh: the modes', [box.mode(p) for p in (
         '/usr/local/opnsense/scripts/useridentity/collector.py', '/usr/local/opnsense/scripts/useridentity/aliases.php',
-        '/usr/local/opnsense/scripts/useridentity/place-menu.sh', RC, HOOK, '/usr/local/etc/cron.d/useridentity',
+        '/usr/local/opnsense/scripts/useridentity/place-menu.sh', RC, EARLY, HOOK, '/usr/local/etc/cron.d/useridentity',
         '/usr/local/opnsense/service/conf/actions.d/actions_useridentity.conf',
         '/usr/local/opnsense/scripts/useridentity/i18n/ui/source.json',
         '/usr/local/opnsense/scripts/useridentity/release-keys/xgs-release-key-13ed7f86.pub')],
-        [0o755, 0o755, 0o755, 0o755, 0o644, 0o644, 0o644, 0o644, 0o644])
+        [0o755, 0o755, 0o755, 0o755, 0o755, 0o644, 0o644, 0o644, 0o644, 0o644])
     check('install.sh: the state directory, 0750', box.mode(STATE), 0o750)
     check('install.sh: the commit recorded for the self-update',
           '"commit": "%s"' % COMMIT in (box.read('/usr/local/share/os-useridentity/installed.json') or ''), True)
@@ -295,6 +309,70 @@ with tempfile.TemporaryDirectory() as tmp:
     check('rc.d/useridentity status: a pidfile naming a process that is not the collector is not believed',
           (rc, out.strip()), (1, 'useridentity is not running.'))
 
+    # the boot: the collector started early in it, before syslog-ng, waits while the mark is there; the boot's own
+    # start, last in it, finds it running and takes the mark away
+    mark = run_dir + '/useridentity.boot'
+    collector = ('daemon -f -R 10 -t useridentity -P %s/useridentity.daemon.pid -p %s/useridentity.pid '
+                 '%s/usr/local/opnsense/scripts/useridentity/collector.py run' % (run_dir, run_dir, box.fake))
+    early = {'USERIDENTITY_EARLY': '1'}
+    box.forget()
+    rc, out = box.sh(box.fake + RC, 'onestart', env=early)
+    check('rc.d/useridentity onestart, early in the boot: the collector started, the mark there',
+          (rc, box.called(), os.path.exists(mark)), (0, [collector], True))
+    box.forget()
+    rc, out = box.sh(box.fake + RC, 'onestart')
+    check('rc.d/useridentity onestart, the early one not known to run: started, the mark taken away',
+          (rc, box.called(), os.path.exists(mark)), (0, [collector], False))
+    daemon = subprocess.Popen(['daemon: useridentity[1]', '60'], executable=shutil.which('sleep'))
+    threading.Thread(target=daemon.wait, daemon=True).start()
+    box.write(run_dir + '/useridentity.daemon.pid', str(daemon.pid))
+    box.write(mark, '')
+    box.forget()
+    kept = [box.sh(box.fake + RC, 'onestart', env=early)[0], os.path.exists(mark)]
+    rc, out = box.sh(box.fake + RC, 'onestart')
+    check('rc.d/useridentity onestart, the collector running: not started again - the mark left by the early start, taken '
+          'away by any other', (kept, rc, out.strip(), box.called(), os.path.exists(mark)),
+          ([0, True], 0, 'useridentity is already running as pid %d.' % daemon.pid, [], False))
+    box.write(mark, '')
+    box.sh(box.fake + RC, 'onestop')
+    check('rc.d/useridentity onestop, the collector running: the mark taken away with its socket', os.path.exists(mark), False)
+    box.write(mark, '')
+    box.sh(box.fake + RC, 'onestop')
+    check('rc.d/useridentity onestop, nothing running: the mark taken away', os.path.exists(mark), False)
+    # daemon(8) ends with an error where another holds its pidfile
+    box.write(box.fake + '/usr/sbin/daemon', '#!/bin/sh\nexit 3\n', 0o755)
+    states = []
+    for env in (early, {}):
+        box.write(mark, '')
+        states.append((box.sh(box.fake + RC, 'onestart', env=env)[0], os.path.exists(mark)))
+    check('rc.d/useridentity onestart, daemon(8) refusing: said, no mark left to wait for', states, [(1, False), (1, False)])
+    box.write(box.fake + '/usr/sbin/daemon', '#!/bin/sh\necho "daemon $*" >> %s\n' % box.calls, 0o755)
+
+    # the hook: only where syslog-ng's source is there, its work beside the boot
+    box.python3()
+    hook = box.fake + EARLY
+    box.forget()
+    rc, out = box.sh(hook)
+    check('early in the boot, no source of syslog-ng\'s: nothing done', (rc, out, box.called()), (0, '', []))
+    box.write(box.fake + SOURCE, 'source s_useridentity {};\n')
+    rc, out = box.sh(hook)
+    check('early in the boot, the source there: its work handed to daemon(8), the boot goes on',
+          (rc, box.called(), os.path.exists(mark)), (0, ['daemon -f %s work' % hook], False))
+    for what, text, called, there, waits in (
+            ('on: the collector started, to wait for the boot\'s end', ON, [collector], True, True),
+            ('config.xml not readable: nothing done', ON[:60], [], True, False),
+            ('off: syslog-ng\'s source taken away, no collector', OFF, [], False, False)):
+        box.config(text)
+        box.forget()
+        rc, out = box.sh(hook, 'work')
+        check('early in the boot, ' + what, (rc, out, box.called(), os.path.exists(box.fake + SOURCE), os.path.exists(mark),
+                                             'could not be read' in (box.read(STATE + '/syslog.json') or '')),
+              (0, '', called, there, waits, False))
+        if os.path.exists(mark):
+            os.remove(mark)
+    check('... and said for the firewall hook', '"reason": "off"' in (box.read(STATE + '/syslog.json') or ''), True)
+    box.config(ON)
+
     # uninstall.sh: the collector, the map and the aliases first, then syslog-ng's source, then the files
     os.remove(box.fake + XGS)
     box.write(box.fake + RC, '#!/bin/sh\necho "rc.d useridentity $* hook=$([ -f %s ] && echo yes || echo no)" >> %s\n'
@@ -302,6 +380,7 @@ with tempfile.TemporaryDirectory() as tmp:
     box.write(box.fake + SOURCE, 'source s_useridentity {};\n')
     box.write(box.fake + STATE + '/map.json', '{}')
     box.write(run_dir + '/useridentity.sock', '')
+    box.write(mark, '')
     os.makedirs(box.fake + '/usr/local/opnsense/scripts/useridentity/__pycache__', exist_ok=True)
     box.write(box.tables, '-pa----\tuid_grp_Gone\n-pa-r--\tuid_grp_Used\n-pa----\tuid_grp_Staff\n-pa----\tbogons\n')
     box.config(ON.replace('</OPNsense>', '<Firewall><Alias><aliases><alias><name>uid_grp_Staff</name></alias>'
@@ -322,10 +401,28 @@ with tempfile.TemporaryDirectory() as tmp:
     check('uninstall.sh: the tables of aliases gone taken out of pf, one a rule still holds among them - a kill empties it '
           'and pf drops it when it frees the rule; one whose alias is there, pf\'s own left',
           box.called('pfctl -t'), ['pfctl -t uid_grp_Gone -T kill', 'pfctl -t uid_grp_Used -T kill'])
+
+    def being_saved(script):
+        """config.xml being saved as a removal looks: empty, it names no alias, and that is not the aliases gone"""
+        named = ON.replace('</OPNsense>', '<Firewall><Alias><aliases><alias><name>uid_grp_Staff</name></alias>'
+                                          '</aliases></Alias></Firewall></OPNsense>')
+        killed = ['pfctl -t uid_grp_Gone -T kill', 'pfctl -t uid_grp_Used -T kill']
+        for what, seconds, want in (
+                ('whole 2 seconds later: waited for, the table of the alias it names left', 2, ['sleep 1'] * 2 + killed),
+                ('and never whole: 5 seconds waited, every table left', None, ['sleep 1'] * 5)):
+            box.saved(named, seconds)
+            box.forget()
+            box.run(script)
+            check('%s, config.xml empty as it looks, %s' % (os.path.basename(script), what),
+                  box.called('sleep') + box.called('pfctl -t'), want)
+        os.remove(os.path.join(box.bin, 'sleep'))
+        box.config(named)
+
     check('uninstall.sh: said', (rc, out.strip().splitlines()[-1]), (0, 'User Identity removed; its settings stay in config.xml'))
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     check('uninstall.sh again, nothing there: no syslog-ng restart, ends 0', (rc, box.called('configctl syslog')), (0, []))
+    being_saved('install/uninstall.sh')
 
     # the package: pkg lays down the files of src/; post-install does the Apply; the old package's
     # pre-deinstall does nothing in an upgrade; a removal: the collector, the map, the aliases, the source,
@@ -380,6 +477,7 @@ with tempfile.TemporaryDirectory() as tmp:
           box.called('service') + box.called('configctl') + box.called('pfctl -t'),
           ['service configd restart', 'configctl filter reload skip_alias hook=no', 'configctl cron restart hook=no',
            'pfctl -t uid_grp_Gone -T kill', 'pfctl -t uid_grp_Used -T kill', 'pfctl -t uid_grp_Staff -T kill'])
+    being_saved('pkg/post-deinstall.sh')
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

@@ -205,7 +205,8 @@ class ServiceController extends ApiControllerBase
      * syslog-ng restarted only when it changed; the filter reloaded, so the redirect and the tables are
      * pf's; the tables of aliases gone taken out of pf; then, on, the collector started again. When the
      * aliases could not be written nothing more is done - a plugin turned off is stopped all the same:
-     * off means it maps nothing.
+     * off means it maps nothing. A step that was not done is said among the errors, and those after it are
+     * done all the same.
      */
     public function reconfigureAction()
     {
@@ -224,18 +225,37 @@ class ServiceController extends ApiControllerBase
             $result['enabled'] = $on;
             return $result;
         }
+        $undone = [];
+        $restart = gettext('Could not restart service `%s\'');
         $source = json_decode((string)$backend->configdRun('useridentity source'), true);
-        if (is_array($source) && !empty($source['changed'])) {
-            $backend->configdRun('syslog restart');
+        if (!is_array($source)) {
+            $undone[] = 'syslog-ng: ' . gettext('No answer could be read.');
+        } elseif (!empty($source['changed'])) {
+            $undone[] = $this->undone('syslog restart', sprintf($restart, 'syslog-ng'));
         }
         $result['source'] = is_array($source) ? $source : null;
-        $backend->configdRun('filter reload skip_alias');
+        $undone[] = $this->undone('filter reload skip_alias', gettext('Filter reload did not finish.'));
         $result['gone_tables'] = json_decode((string)$backend->configdRun('useridentity gone'), true);
         if ($on) {
-            $backend->configdRun('useridentity restart');
+            $undone[] = $this->undone('useridentity restart', sprintf($restart, 'useridentity'));
+        }
+        $undone = array_values(array_filter($undone));
+        if (!empty($undone)) {
+            $result['status'] = 'failed';
+            $result['errors'] = array_merge((array)($result['errors'] ?? []), $undone);
         }
         $result['enabled'] = $on;
         return $result;
+    }
+
+    /**
+     * one step of Apply done by configd: null when it answers "OK", else what to say - the message, with
+     * what it answered: "Error" and its program's status, or nothing where configd gave no answer
+     */
+    private function undone($action, $message)
+    {
+        $said = trim((string)(new Backend())->configdRun($action));
+        return strpos($said, 'OK') === 0 ? null : trim($message . ' ' . $said);
     }
 
     /**

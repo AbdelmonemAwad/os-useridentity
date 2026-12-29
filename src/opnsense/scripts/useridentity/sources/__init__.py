@@ -9,6 +9,6 @@
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""The sources beside the domain controllers (the plan's top-03): RADIUS accounting (radius.py) and
+"""The sources beside the domain controllers: RADIUS accounting (radius.py) and
 the captive portal's sessions (portal.py). Each says who is on which address; the collector judges
 what they say as it judges the domain controllers' events, and the engine keeps the map."""

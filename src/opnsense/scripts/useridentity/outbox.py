@@ -10,7 +10,7 @@
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""Alerts, one file each, in os-xgs-npu's form (settled point 13), for os-netreport to send:
+"""Alerts, one file each, in os-xgs-npu's form, for os-netreport to send:
 /var/db/os-useridentity/alerts/<kind>-<time>-<pid>.json holding {"source": "os-useridentity", "kind",
 "at", "subject", "text", "facts"}, and said in the system log too. os-netreport's alert layer (its pull
 request 50) reads os-xgs-npu's folder alone so far; until it reads this one, nothing grows: an alert is
@@ -20,7 +20,7 @@ kept 24 hours at most - as os-netreport keeps one it could not send - and 100 at
     ldap-failing     the directory could not be asked for a user's groups; once, until it answers again
     address-shared   an address newly shared by two users within the lifetime
 
-An alert names users only when Settings' Log user names is on, as the system log does (settled point 14).
+An alert names users only when Settings' Log user names is on, as the system log does.
 """
 
 import contextlib

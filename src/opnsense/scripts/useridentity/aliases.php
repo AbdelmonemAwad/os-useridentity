@@ -16,7 +16,7 @@
  * External alias for each group row and each user row switched on, while User Identity is on; none of
  * this plugin's while it is off. Where os-xgs-npu is installed, its cut list - XGS: Settings, "Cut open
  * connections when listed" - then holds the plugin's aliases wanted, beside the owner's own entries,
- * which stay as they are (settled point 9): each put there once and recorded in the plugin's settings
+ * which stay as they are: each put there once and recorded in the plugin's settings
  * (general.cut_added), so one the owner takes out stays out. Without os-xgs-npu nothing is cut, and the
  * page says so.
  *
@@ -39,6 +39,9 @@ function answer($result)
     exit(0);
 }
 
+/* config.xml kept from now until it is saved, as OPNsense's own pages keep it: a change another page saves
+   meanwhile waits, and is not written over with what was read before it */
+Config::getInstance()->lock();
 $remove = in_array('--remove', $argv, true);
 $wanted = [];
 $settings = new UserIdentity();
@@ -56,8 +59,10 @@ if (!$remove) {
 }
 
 $model = new Alias();
-/* config.xml's text, read for what else names an alias; the tests give it another */
-$config = (string)@file_get_contents(getenv('USERIDENTITY_CONFIG') ?: '/conf/config.xml');
+/* the text of the configuration the model was read from, for what else names an alias. OPNsense has it whole: its
+   reader waits for a save under way. Read from the file here, a save under way would give an empty text, in which
+   no rule of the owner's names an alias: it would be removed, not switched off */
+$config = (string)Config::getInstance();
 $before = Aliases::ours($model);
 $done = Aliases::reconcile($model, Aliases::references($config, array_column($before, 'uuid')), $wanted);
 $changes = $done['changes'];

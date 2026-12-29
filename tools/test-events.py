@@ -8,7 +8,7 @@
 # produces with this file or any part of it as its input. Each such work keeps these lines and the
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
-"""events.py against the lines NXLog CE sent in phase 0's lab (tools/fixtures/lab-events.txt, every
+"""events.py against the lines NXLog CE sent in the first lab (tools/fixtures/lab-events.txt, every
 address a documentation one and every name an example) and against lines made from them: what maps,
 what is counted and goes no further, and why each refused line is refused.
 
@@ -270,7 +270,7 @@ check('the page names the reason no pre-authentication', "'no pre-authentication
 
 # the NXLog CE configuration the page gives: each event's time sent as seconds since 1970, whatever the
 # domain controller's own zone, and the event's long text left out (the review's third and twelfth
-# findings). Not DateFormat: NXLog CE 3.2 refuses it and does not start (phase 1's lab, 2026-11-18)
+# findings). Not DateFormat: NXLog CE 3.2 refuses it and does not start (the first lab, 2026-11-18)
 SNIPPET = VOLT.split('function nxlog(data)', 1)[1].split('].join', 1)[0]
 check('the page\'s NXLog configuration: no DateFormat, which NXLog CE refuses', 'DateFormat' in SNIPPET, False)
 check('the page\'s NXLog configuration: each time made seconds since 1970, then the Message left out, then JSON',

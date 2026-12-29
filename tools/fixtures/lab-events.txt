@@ -1,4 +1,4 @@
-# Lines as NXLog CE sent them to the firewall in phase 0's lab on 2026-11-17 (its A2, A6 and A4), each
+# Lines as NXLog CE sent them to the firewall in the first lab on 2026-11-17, each
 # as the lab's listener wrote it: the arrival time (UTC), the sender's address, and the line. Every
 # address is made a documentation one and every name an example - the domain example.test, its
 # domain controller DC1 at 192.0.2.10, the client PC1 at 192.0.2.20, the firewall at 192.0.2.1, a

@@ -21,7 +21,7 @@ source.
     status.py map    the Users tab: the live map, one row an address
 
 Read only; it prints JSON and exits 0 whatever it could not read. The map names users: it is the
-owner's page (the system log does not name them unless asked, settled point 14).
+owner's page (the system log does not name them unless asked).
 """
 
 import json

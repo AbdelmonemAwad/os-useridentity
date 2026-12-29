@@ -12,7 +12,7 @@
 #
 """User Identity's pf tables: what each holds, made to say what the map says.
 
-Each table is an alias of type External in config.xml (settled point 4), written through OPNsense's
+Each table is an alias of type External in config.xml, written through OPNsense's
 own Alias model by aliases.php - so a rule's source or destination names it like any alias, and XGS:
 Settings' "Cut open connections when listed" can watch it. OPNsense declares such a table with no
 content and leaves what is put in it alone. The plugin's are named uid_ and described 'User Identity: ';

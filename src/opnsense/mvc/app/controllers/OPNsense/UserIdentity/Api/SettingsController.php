@@ -15,6 +15,7 @@
 namespace OPNsense\UserIdentity\Api;
 
 use OPNsense\Base\ApiMutableModelControllerBase;
+use OPNsense\Core\Config;
 use OPNsense\Firewall\Alias;
 use OPNsense\UserIdentity\Aliases;
 
@@ -23,7 +24,7 @@ class SettingsController extends ApiMutableModelControllerBase
     protected static $internalModelName = 'useridentity';
     protected static $internalModelClass = '\OPNsense\UserIdentity\UserIdentity';
 
-    /* the group rows (settled point 5): a table each */
+    /* the group rows: a table each */
 
     public function searchGroupsAction()
     {
@@ -55,7 +56,7 @@ class SettingsController extends ApiMutableModelControllerBase
         return $this->toggleBase('groups.group', $uuid, $enabled);
     }
 
-    /* the users the owner names (settled point 6): a table each */
+    /* the users the owner names: a table each */
 
     public function searchUsersAction()
     {
@@ -88,7 +89,7 @@ class SettingsController extends ApiMutableModelControllerBase
     }
 
     /**
-     * The alias name proposed for a row saved with none (settled point 5), as the overlay addBase()
+     * The alias name proposed for a row saved with none, as the overlay addBase()
      * and setBase() put on the row before it is validated: ['alias' => name], or null when the row
      * gives one, or no name to make one from. Not one another row gives, nor an alias of Firewall:
      * Aliases has.
@@ -100,6 +101,9 @@ class SettingsController extends ApiMutableModelControllerBase
             return null;
         }
         $taken = [];
+        /* OPNsense's lock before the rows are read, as its own pages take it: the row is saved on this
+           reading, so one that another page saves meanwhile has to wait, or it would be written over */
+        Config::getInstance()->lock();
         $model = $this->getModel();
         foreach (['groups' => 'group', 'users' => 'user'] as $list => $kind) {
             foreach ($model->$list->$kind->iterateItems() as $key => $node) {

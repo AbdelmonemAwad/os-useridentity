@@ -13,7 +13,7 @@
 """The minute's work, from cron (etc/cron.d/useridentity), whether the collector runs or not:
 
 - the mappings whose lifetime ended taken out of the map;
-- the MAC check (settled point 7): an address whose MAC in the firewall's ARP or NDP table is not the
+- the MAC check: an address whose MAC in the firewall's ARP or NDP table is not the
   one it had leaves the map - another device has it - while Settings has it on;
 - with the plugin off, every mapping forgotten;
 - the mappings a source switched off gave last taken out: RADIUS accounting or the captive portal

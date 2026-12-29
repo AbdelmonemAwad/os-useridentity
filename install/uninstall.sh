@@ -41,11 +41,19 @@ rm -f /usr/local/etc/rc.syshook.d/start/50-useridentity-selfcheck \
     /usr/local/etc/rc.syshook.d/update/50-useridentity-selfcheck \
     /usr/local/etc/cron.d/useridentity-selfcheck \
     /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/UserIdentitySelfCheckStatus.php
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/useridentity.pkgsave \
+    /usr/local/etc/cron.d/useridentity-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/early/60-useridentity.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-useridentity-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-useridentity-selfcheck.pkgsave
 # selfcheck: end
 
 # the hook, the rc script and the minute's run, then everything else src/ lays down
 rm -f /usr/local/etc/inc/plugins.inc.d/useridentity.inc
 rm -f /usr/local/etc/rc.d/useridentity
+rm -f /usr/local/etc/rc.syshook.d/early/60-useridentity
 rm -f /usr/local/etc/cron.d/useridentity
 rm -rf /usr/local/share/os-useridentity
 rm -f /usr/local/opnsense/service/conf/actions.d/actions_useridentity.conf
@@ -60,7 +68,7 @@ rm -rf /usr/local/opnsense/mvc/app/library/OPNsense/UserIdentity
 # the map, the counts, the history and the alerts no one collected; the pidfiles and the socket if the
 # collector had to be killed
 rm -rf /var/db/os-useridentity
-rm -f /var/run/useridentity.pid /var/run/useridentity.daemon.pid /var/run/useridentity.sock
+rm -f /var/run/useridentity.pid /var/run/useridentity.daemon.pid /var/run/useridentity.sock /var/run/useridentity.boot
 service configd restart > /dev/null
 # PHP keeps them in its own temporary directory on 26.7 (/var/lib/php/tmp); /tmp is where they were
 rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json \
@@ -75,9 +83,18 @@ configctl cron restart > /dev/null 2>&1 || true
 # (2026-11-29) a gateway rule taken out a minute before held os-appcontrol's table, with its address, past the 30
 # seconds its removal waited. A kill empties such a table at once and takes it out of pfctl -s Tables, and pf drops it
 # when it frees the rule (FreeBSD 15.1, 2026-11-29).
-/sbin/pfctl -v -s Tables 2> /dev/null | awk '$2 ~ /^uid_/ { print $2 }' |
+# config.xml says which aliases are still there, once it is whole: a save empties the file and writes it
+# again (OPNsense's Config::save()), and an alias is not gone because the file is empty. It is given 5
+# seconds to have its end; without one every table stays.
+for second in 0 1 2 3 4 5; do
+    [ ${second} -eq 0 ] || sleep 1
+    NAMED=$(awk '/<name>uid_/ { print } /<\/opnsense>/ { whole = 1 } END { exit !whole }' \
+        /conf/config.xml 2> /dev/null) && WHOLE=yes && break
+    WHOLE=
+done
+[ -z "${WHOLE}" ] || /sbin/pfctl -v -s Tables 2> /dev/null | awk '$2 ~ /^uid_/ { print $2 }' |
 while read -r table; do
-    grep -q "<name>${table}</name>" /conf/config.xml 2> /dev/null && continue
+    case ${NAMED} in *"<name>${table}</name>"*) continue ;; esac
     /sbin/pfctl -t "${table}" -T kill > /dev/null 2>&1 || true
 done
 

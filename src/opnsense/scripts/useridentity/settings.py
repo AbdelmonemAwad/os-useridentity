@@ -33,10 +33,10 @@ import xml.etree.ElementTree as ET
 CONFIG = '/conf/config.xml'
 WAIT = 3                # seconds a reading waits for a save of config.xml under way
 
-LIFETIME = 480          # minutes a mapping lives without an event (settled point 7, until the lab's A5)
+LIFETIME = 480          # minutes a mapping lives without an event
 STALE = 5               # minutes: an event older than this when it arrives neither maps nor renews
 PORT = 514              # the port the domain controllers send to, on the chosen interfaces
-LOCAL_PORT = 5141       # syslog-ng's source on 127.0.0.1 (phase 0's A0: 5140 is os-xgs-npu's, 5141 free)
+LOCAL_PORT = 5141       # syslog-ng's source on 127.0.0.1 (5140 is os-xgs-npu's, 5141 free)
 HISTORY_DAYS = 0
 ALERT_SILENT = 0
 
