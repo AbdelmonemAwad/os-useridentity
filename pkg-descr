@@ -18,6 +18,10 @@ connection in hardware keeps it. Off by default.
 Plugin Changelog
 ================
 
+1.0.4
+
+* Logon events are kept through the boot and a burst, not dropped
+
 1.0.3
 
 * A self-check at boot, after every update of OPNsense or of the plugin,
