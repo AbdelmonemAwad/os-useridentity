@@ -20,7 +20,33 @@ Plugin Changelog
 
 1.0.4
 
-* Logon events are kept through the boot and a burst, not dropped
+* Logon events wait for the collector, 1 MB of them, some 800 lines.
+  About a dozen did, and what more came at once was dropped without a
+  word: in the lab 123 of 500 lines sent together arrived, and all 500
+  do now
+* A boot loses none. The collector starts before the system log does and
+  keeps what comes until the interfaces and pf are there. The two error
+  lines a second about its socket are gone from the boot
+* A line longer than 8,192 bytes is cut. Such a line stopped the
+  collection for good, and a restart of the log service did not help.
+  The update frees a collection that stands still for one
+* With the plugin off in a configuration that was restored, its log
+  source goes at the boot. It stayed, with two error lines a second and
+  a port open on 127.0.0.1
+* A change that another page or program saves during Apply is kept. Of
+  40 saved beside one Apply, 3 or 4 were lost
+* RADIUS, the captive portal and the directory go on after a clock was
+  set back. They stood still until the old time had passed again
+* A group made or renamed in the directory is found within 15 minutes.
+  Its name was asked once for as long as the connection stayed open
+* Apply and "Forget every mapping" say which step was not done
+* An install or an update that stops in the middle leaves the version
+  before in place and running: each file is laid down whole, by a
+  rename. The package's removal takes what a later release brought too
+* A configuration OPNsense is just saving is waited for, five seconds at
+  most: it was read as an empty one
+* The self-check looks again where its own record is damaged, and says
+  so where the disk is full
 
 1.0.3
 

@@ -32,7 +32,7 @@
 
 Who is behind an address: logons read from the Active Directory domain controllers, RADIUS accounting from os-freeradius and the captive portal's sessions, with the directory asked for each user's groups, kept as pf tables per group and per user, for rules, traffic priority and web policies.
 
-> **1.0.2, the newest release (2026-12-20).** Its three parts, each off by default:
+> **1.0.4, the newest release (2026-12-29).** Its three parts, each off by default:
 >
 > **The first part, released in 1.0.0 (2026-11-20):** the engine and the Active Directory source -
 > each address mapped to its user from the domain controllers' logon events, the user's groups asked
@@ -52,9 +52,9 @@ Who is behind an address: logons read from the Active Directory domain controlle
 > rule. It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and on both again
 > on 2026-11-30 after that lab's fixes: what was run is under [What is tested](#what-is-tested).
 >
-> **1.0.2 (2026-12-20):** every source file names where it comes from and carries the project's
-> notice, the scripts say so in their usage, and `collector.py` writes it to the system log once at
-> each start; nothing else changes ([its notes](https://github.com/AbdelmonemAwad/os-useridentity/releases/tag/v1.0.2)).
+> **1.0.4 (2026-12-29):** logon events wait for the collector through a boot and a burst instead of being
+> dropped, a line too long no longer stops their collection, and a change that another page saves during
+> Apply is kept ([its notes](https://github.com/AbdelmonemAwad/os-useridentity/releases/tag/v1.0.4)).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-logon-becomes-a-table">How a logon becomes a table</a> &middot; <a href="#radius-and-the-captive-portal">RADIUS and the captive portal</a> &middot; <a href="#a-rules-gateway-by-user">A rule's gateway by user</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
