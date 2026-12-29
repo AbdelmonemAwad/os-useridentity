@@ -910,6 +910,9 @@ try:
     passes, saved, pruned = iter([now, now - 3600]), [], []
 
     def says():
+        # the directory's thread asks for the time too, for a user the lines above named: the passes are the loop's
+        if threading.current_thread() is not threading.main_thread():
+            return now
         at = next(passes, None)
         if at is None:
             collector.running = False
