@@ -18,6 +18,13 @@ connection in hardware keeps it. Off by default.
 Plugin Changelog
 ================
 
+1.0.5
+
+* Domain controllers, RADIUS clients, Never map and Ignore users, on the
+  Settings tab, take what is typed in them. They stood as bare lists,
+  and an entry could be put in by the links Text and Paste beside them
+  alone
+
 1.0.4
 
 * Logon events wait for the collector, 1 MB of them, some 800 lines.
