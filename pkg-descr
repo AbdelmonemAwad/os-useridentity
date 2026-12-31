@@ -18,6 +18,10 @@ connection in hardware keeps it. Off by default.
 Plugin Changelog
 ================
 
+1.0.5
+
+* The four lists of the Settings tab can be typed in
+
 1.0.4
 
 * Logon events wait for the collector, 1 MB of them, some 800 lines.
