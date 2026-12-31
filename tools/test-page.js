@@ -142,6 +142,7 @@ function page(status, env) {
     const copied = [];
     const selected = [];
     const areas = [];
+    const order = [];
 
     function $(what) {
         if (typeof what === 'function') {
@@ -199,14 +200,15 @@ function page(status, env) {
         console: console,
         ajaxGet: (url, data, done) => { asked.push(url); done(status); },
         ajaxCall: (url, data, done) => { asked.push(url); if (url in env.answers) { done(env.answers[url]); } },
-        mapDataToFormUI: () => ({ done: (handler) => handler() }),
+        mapDataToFormUI: () => ({ done: (handler) => { order.push('filled'); handler(); } }),
+        formatTokenizersUI: () => { order.push('lists ready'); },
         saveFormToEndpoint: () => undefined,
         BootstrapDialog: { confirm: (options) => { if (env.yes) { options.callback(true); } }, show: (options) => { dialogs.push(options); }, TYPE_WARNING: 'warning' }
     };
     vm.createContext(sandbox);
     vm.runInContext(script(), sandbox);
     ready.forEach((handler) => handler());
-    return { found: found, asked: asked, dialogs: dialogs, copied: copied, selected: selected, areas: areas };
+    return { found: found, asked: asked, dialogs: dialogs, copied: copied, selected: selected, areas: areas, order: order };
 }
 
 /* the cards as [state, key, value, sub] */
@@ -245,6 +247,8 @@ check('last event: the latest of every source, the stale and the refused of all'
     ['warn', 'Last event', '1 stale · 3 refused']);
 check('syslog-ng\'s source written: no warning', run.found['#ui-source'].shown, false);
 check('the status asked once, then the grids', run.asked[0], '/api/useridentity/service/status');
+check('the fields that hold a list typed in made ready, once the form is filled: a bare list takes no typing',
+    run.order, ['filled', 'lists ready']);
 
 run = page(status({ counts: { users: 1, addresses: 1, shared: 0, clashes: 0 }, sources: [DC] , radius: { on: false },
     portal: { on: false } }));

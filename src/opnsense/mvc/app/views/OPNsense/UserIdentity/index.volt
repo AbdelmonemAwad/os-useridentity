@@ -627,6 +627,9 @@
         }
 
         mapDataToFormUI({'frm_general': '/api/useridentity/settings/get'}).done(function () {
+            /* the fields that hold a list typed in - the domain controllers, the RADIUS clients, whom and
+               what never to map: until OPNsense's script has made them ready they take no typing */
+            formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
         });
         $('#applyAct').click(function () {
