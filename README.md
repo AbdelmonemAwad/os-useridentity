@@ -22,7 +22,7 @@
 
 Who is behind an address: logons read from the Active Directory domain controllers, RADIUS accounting from os-freeradius and the captive portal's sessions, with the directory asked for each user's groups, kept as pf tables per group and per user, for rules, traffic priority and web policies.
 
-> **1.0.5, the newest release (2026-12-31).** Its three parts, each off by default:
+> **1.0.6, the newest release (2027-01-01).** Its three parts, each off by default:
 >
 > **The first part, released in 1.0.0 (2026-11-20):** the engine and the Active Directory source -
 > each address mapped to its user from the domain controllers' logon events, the user's groups asked
@@ -42,6 +42,8 @@ Who is behind an address: logons read from the Active Directory domain controlle
 > rule. It ran on the second XGS 3300 and the XGS 136 on 2026-11-22 and 2026-11-29, and on both again
 > on 2026-11-30 after that lab's fixes: what was run is under [What is tested](#what-is-tested).
 >
+> **1.0.6 (2027-01-01):** the card *Sources heard* reads right on an Arabic page ([its
+> notes](https://github.com/AbdelmonemAwad/os-useridentity/releases/tag/v1.0.6)).
 > **1.0.5 (2026-12-31):** the four lists of the Settings tab can be typed in ([its
 > notes](https://github.com/AbdelmonemAwad/os-useridentity/releases/tag/v1.0.5)).
 >
