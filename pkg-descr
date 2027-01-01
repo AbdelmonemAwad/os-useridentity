@@ -18,6 +18,14 @@ connection in hardware keeps it. Off by default.
 Plugin Changelog
 ================
 
+1.0.6
+
+* With the interface in Arabic the card "Sources heard" reads "3 / 4".
+  It was written "4 / 3", more of them heard than there are
+* The folder of the menu entry can be read by every user after an
+  install from a page too. A web GUI that runs as another user than root
+  would not have shown the entry
+
 1.0.5
 
 * Domain controllers, RADIUS clients, Never map and Ignore users, on the
