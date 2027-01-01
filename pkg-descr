@@ -18,6 +18,11 @@ connection in hardware keeps it. Off by default.
 Plugin Changelog
 ================
 
+1.0.6
+
+* On an Arabic page the card "Sources heard" writes its share the right
+  way round
+
 1.0.5
 
 * Domain controllers, RADIUS clients, Never map and Ignore users, on the
