@@ -208,7 +208,9 @@
                     sstate = got === total ? 'ok' : 'warn';
                 }
             }
-            $cards.append(card(sstate, 'fa-server', "{{ lang._('Sources heard') }}", got + ' / ' + total, parts.join(' · ')));
+            /* U+2066, U+2069: a page from right to left would write "3 / 4" as "4 / 3" */
+            $cards.append(card(sstate, 'fa-server', "{{ lang._('Sources heard') }}", '\u2066' + got + ' / ' + total + '\u2069',
+                parts.join(' · ')));
 
             let stale = 0, refused = 0;
             $.each(data.sources || [], function (i, s) {

@@ -242,7 +242,7 @@ let got = cards(run);
 check('users present: the clashes between sources said, the card amber',
     got[0], ['warn', 'Users present', '3', '4 addresses · 2 shared · 1 clashes between sources']);
 check('sources heard: one of the two domain controllers, RADIUS, the portal', got[2],
-    ['warn', 'Sources heard', '3 / 4', 'receiving on port 514']);
+    ['warn', 'Sources heard', '\u20663 / 4\u2069', 'receiving on port 514']);
 check('last event: the latest of every source, the stale and the refused of all', [got[3][0], got[3][1], got[3][3]],
     ['warn', 'Last event', '1 stale · 3 refused']);
 check('syslog-ng\'s source written: no warning', run.found['#ui-source'].shown, false);
@@ -254,34 +254,34 @@ run = page(status({ counts: { users: 1, addresses: 1, shared: 0, clashes: 0 }, s
     portal: { on: false } }));
 got = cards(run);
 check('no clash: the users card green, no word of clashes', got[0], ['ok', 'Users present', '1', '1 addresses · 0 shared']);
-check('the domain controllers alone, all heard: green', got[2], ['ok', 'Sources heard', '1 / 1', 'receiving on port 514']);
+check('the domain controllers alone, all heard: green', got[2], ['ok', 'Sources heard', '\u20661 / 1\u2069', 'receiving on port 514']);
 
 run = page(status({ sources: [], source: { written: false, reason: 'no domain controller named' },
     radius: { on: true, found: false, clients: 1 }, portal: { on: false } }));
 got = cards(run);
 check('RADIUS alone, no accounting to read: said, amber', got[2],
-    ['warn', 'Sources heard', '0 / 1', 'no RADIUS accounting to read']);
+    ['warn', 'Sources heard', '\u20660 / 1\u2069', 'no RADIUS accounting to read']);
 run = page(status({ sources: [], radius: { on: true, found: true, clients: 0 }, portal: { on: false } }));
 check('RADIUS on, no client named: said, amber - nothing of RADIUS maps until one is', cards(run)[2],
-    ['warn', 'Sources heard', '0 / 1', 'no RADIUS client named']);
+    ['warn', 'Sources heard', '\u20660 / 1\u2069', 'no RADIUS client named']);
 check('no domain controller named: no warning about syslog-ng\'s source', run.found['#ui-source'].shown, false);
 
 run = page(status({ sources: [DC], source: { written: false, reason: 'port 5141 on 127.0.0.1 is in use by nginx' },
     radius: { on: false }, portal: { on: false } }));
 check('domain controllers named, the source not written: red, the reason said, and the warning shown',
     [cards(run)[2], run.found['#ui-source'].shown],
-    [['bad', 'Sources heard', '1 / 1', 'not receiving: port 5141 on 127.0.0.1 is in use by nginx'], true]);
+    [['bad', 'Sources heard', '\u20661 / 1\u2069', 'not receiving: port 5141 on 127.0.0.1 is in use by nginx'], true]);
 
 run = page(status({ sources: [], radius: { on: false }, portal: { on: true, found: true, zones: 0 } }));
 check('the portal on, no zone switched on: said', cards(run)[2],
-    ['warn', 'Sources heard', '0 / 1', 'no captive portal zone switched on']);
+    ['warn', 'Sources heard', '\u20660 / 1\u2069', 'no captive portal zone switched on']);
 run = page(status({ sources: [], radius: { on: false }, portal: { on: true, found: false, zones: 1 } }));
-check('the portal on, no session yet: said', cards(run)[2], ['warn', 'Sources heard', '0 / 1', 'no captive portal session yet']);
+check('the portal on, no session yet: said', cards(run)[2], ['warn', 'Sources heard', '\u20660 / 1\u2069', 'no captive portal session yet']);
 run = page(status({ sources: [], radius: { on: false }, portal: { on: true, found: true, zones: 1, error: 'database is locked' } }));
 check('the portal\'s database that cannot be read: said, with why', cards(run)[2],
-    ['warn', 'Sources heard', '0 / 1', 'the portal\'s sessions cannot be read: database is locked']);
+    ['warn', 'Sources heard', '\u20660 / 1\u2069', 'the portal\'s sessions cannot be read: database is locked']);
 run = page(status({ sources: [], radius: { on: false }, portal: { on: false } }));
-check('on, and no source chosen: said', cards(run)[2], ['warn', 'Sources heard', '0 / 0', 'no source chosen']);
+check('on, and no source chosen: said', cards(run)[2], ['warn', 'Sources heard', '\u20660 / 0\u2069', 'no source chosen']);
 run = page(status({ enabled: false }));
 check('off: the sources card grey, the users card says so', [cards(run)[0].slice(0, 3), cards(run)[2][0], run.found['#ui-off'].shown],
     [['', 'Users present', 'off'], '', true]);
