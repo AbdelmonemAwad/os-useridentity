@@ -22,6 +22,10 @@
 
 Who is behind an address: logons read from the Active Directory domain controllers, RADIUS accounting from os-freeradius and the captive portal's sessions, with the directory asked for each user's groups, kept as pf tables per group and per user, for rules, traffic priority and web policies.
 
+**How to use its page**, tab by tab, with pictures and what each value means:
+[the user guide](https://npuforge.org/docs/manual/user-identity/), and
+[the same in Arabic](https://npuforge.org/ar/manual/user-identity/).
+
 > **1.0.6, the newest release (2027-01-01).** Its three parts, each off by default:
 >
 > **The first part, released in 1.0.0 (2026-11-20):** the engine and the Active Directory source -
@@ -300,9 +304,6 @@ writes no such rule: its tables are aliases, and a rule names them like any othe
 
 ## Not yet, and why
 
-- **the page in a browser** - everything below ran on two appliances and a plain OPNsense through the
-  page's own paths (its models, configd's actions, its Apply sequence); the page itself has not been
-  opened in a browser yet, in either theme or language. Its script runs under node in the checks.
 - **a local user's login through the portal page** - RADIUS accounting ran with os-freeradius on
   2026-11-20, and a portal zone as a source, with its clash with a domain controller, on 2026-11-29
   ([What is tested](#what-is-tested)); that portal session was one the portal allowed itself, since no
